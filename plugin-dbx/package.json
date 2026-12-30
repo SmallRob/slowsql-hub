@@ -1,0 +1,23 @@
+{
+  "name": "dbx-plugin-slowsql-viewer",
+  "private": true,
+  "version": "1.3.6",
+  "type": "module",
+  "description": "DBX workbench plugin that reads slow SQL data from the standalone slowsql-hub service.",
+  "scripts": {
+    "build": "node dev/build.mjs",
+    "test:go": "cd backend && go test ./...",
+    "test:e2e": "node dev/e2e.mjs",
+    "test:ui": "node dev/ui-dom.test.mjs",
+    "package": "node dev/build.mjs && dbx-plugin package ."
+  },
+  "devDependencies": {
+    "jsdom": "^29.1.1"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SmallRob/slowsql-hub.git",
+    "directory": "plugin-dbx"
+  }
+}

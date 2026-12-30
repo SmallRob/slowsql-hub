@@ -1,0 +1,118 @@
+{
+  "$schema": "https://raw.githubusercontent.com/t8y2/dbx/plugin-sdk-v1/plugins/manifest.schema.json",
+  "manifest_version": 1,
+  "id": "com.smallrob.slowsql-viewer",
+  "name": "SlowSQL Hub Viewer",
+  "version": "1.3.6",
+  "publisher": "smallrob",
+  "description": "Browse and analyze slow SQL from the standalone slowsql-hub service, with built-in active probing of MySQL (performance_schema digest) and SQL Server (DMV query_stats) data sources. Read-only through the plugin sidecar; no extra service entry point.",
+  "icon": "assets/plugin.svg",
+  "homepage": "https://github.com/SmallRob/slowsql-hub/tree/main/plugin-dbx",
+  "source": "https://github.com/SmallRob/slowsql-hub/tree/main/plugin-dbx",
+  "engines": {
+    "dbx": ">=0.5.68",
+    "host_api": "^1.0"
+  },
+  "permissions": [],
+  "entrypoints": {
+    "backend": {
+      "executable": "bin/linux-x64/dbx-plugin-slowsql-viewer",
+      "transport": "stdio-jsonl"
+    },
+    "ui": {
+      "root": "ui",
+      "entry": "ui/index.html"
+    }
+  },
+  "contributions": [
+    {
+      "type": "connection-provider",
+      "id": "com.smallrob.slowsql-viewer.connection",
+      "label": "SlowSQL Hub",
+      "icon": "assets/plugin.svg",
+      "database_type": "slowsql",
+      "description": "Points the workbench at a running slowsql-hub service. The sidecar reads its REST API; the sandboxed UI never opens a network socket.",
+      "fields": [
+        {
+          "key": "display_name",
+          "label": "Connection name",
+          "type": "text",
+          "default": "SlowSQL Hub",
+          "binding": "name",
+          "required": true
+        },
+        {
+          "key": "hub_host",
+          "label": "Hub host",
+          "type": "text",
+          "default": "127.0.0.1",
+          "binding": "config",
+          "required": true,
+          "description": "Host running the standalone slowsql-hub container, reachable from the DBX host (e.g. 127.0.0.1 when hub publishes to the host)."
+        },
+        {
+          "key": "hub_port",
+          "label": "Hub port",
+          "type": "number",
+          "default": 8080,
+          "binding": "config",
+          "required": true,
+          "description": "HTTP port of slowsql-hub. Keep it bound to the DBX host only — no need to expose it externally."
+        },
+        {
+          "key": "ingest_token",
+          "label": "Hub token",
+          "type": "password",
+          "binding": "secret",
+          "description": "Optional. Must match SLOWSQL_HUB_TOKEN on the hub; sent as Bearer and X-OTLP-Token."
+        }
+      ],
+      "workbench": "com.smallrob.slowsql-viewer.workbench",
+      "capabilities": [
+        "test",
+        "connect",
+        "disconnect"
+      ]
+    },
+    {
+      "type": "workbench",
+      "id": "com.smallrob.slowsql-viewer.workbench",
+      "label": "SlowSQL Hub",
+      "description": "Slow SQL dashboard: stats, latency trend, fingerprint hotspots, dimensions, query list, detail and direct ingest — all served by the standalone hub.",
+      "icon": "assets/plugin.svg"
+    }
+  ],
+  "localizations": {
+    "zh-CN": {
+      "name": "慢 SQL 分析",
+      "description": "在 DBX 内浏览与分析慢 SQL；内置 MySQL(performance_schema) 与 SQL Server(DMV) 主动巡检数据源管理，Sidecar 代理读取，无需新增对外服务入口。",
+      "contributions": {
+        "com.smallrob.slowsql-viewer.connection": {
+          "label": "SlowSQL Hub 连接",
+          "description": "指向运行中的 slowsql-hub 常驻服务。Sidecar 读取其 REST API，沙箱界面不直接建立网络连接。",
+          "fields": {
+            "display_name": {
+              "label": "连接名称"
+            },
+            "hub_host": {
+              "label": "服务地址",
+              "description": "运行 slowsql-hub 的主机，需从 DBX 宿主可达；本机发布端口用 127.0.0.1。"
+            },
+            "hub_port": {
+              "label": "服务端口",
+              "description": "slowsql-hub 的 HTTP 端口，默认 8080。只需在 DBX 宿主内可达，无需对外暴露。"
+            },
+            "ingest_token": {
+              "label": "上报令牌",
+              "description": "可选，需与 hub 的 SLOWSQL_HUB_TOKEN 一致。"
+            }
+          }
+        },
+        "com.smallrob.slowsql-viewer.workbench": {
+          "label": "慢 SQL 分析",
+          "description": "统计卡、耗时趋势、指纹热点、维度分布、慢查询列表、SQL 详情与直接上报，数据来自常驻服务。"
+        }
+      }
+    }
+  }
+}

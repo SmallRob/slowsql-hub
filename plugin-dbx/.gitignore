@@ -1,0 +1,7 @@
+node_modules/
+build/
+bin/
+dist/
+*.dbxp
+.DS_Store
+__pycache__/

@@ -1,0 +1,1192 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SlowSQL Hub · 慢 SQL 分析</title>
+<style>
+  :root{
+    color-scheme: light dark;
+    --c1:#7c5cff; --c2:#22d3ee; --ok:#34d399; --warn:#fbbf24; --err:#fb7185;
+    --bg:Canvas; --fg:CanvasText;
+    --line:color-mix(in srgb, CanvasText 13%, transparent);
+    --panel:color-mix(in srgb, CanvasText 4%, Canvas);
+    --soft:color-mix(in srgb, CanvasText 8%, transparent);
+    --muted:color-mix(in srgb, CanvasText 60%, transparent);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:16px 18px 28px;background:var(--bg);color:var(--fg);
+    font:13px Inter,ui-sans-serif,system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+  .head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .logo{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none;
+    background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:0 6px 18px color-mix(in srgb,var(--c1) 40%,transparent)}
+  .logo svg{width:21px;height:21px}
+  h1{font-size:17px;margin:0;letter-spacing:.3px}
+  .sub{font-size:11px;color:var(--muted);margin-top:2px}
+  .live{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);
+    border:1px solid var(--line);border-radius:999px;padding:6px 11px;background:var(--panel)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 9px var(--ok)}
+  .dot.off{background:var(--err);box-shadow:0 0 9px var(--err)}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+  .seg{display:flex;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--panel)}
+  .seg button{border:0;background:none;color:var(--muted);padding:6px 11px;border-radius:7px;font:inherit;font-size:11px;cursor:pointer}
+  .seg button.on{background:linear-gradient(135deg,var(--c1),#5b46d6);color:#fff}
+  input,select,textarea{background:var(--panel);border:1px solid var(--line);color:var(--fg);
+    padding:8px 10px;border-radius:9px;font:inherit;font-size:12px;outline:none}
+  input:focus,select:focus,textarea:focus{border-color:var(--c1)}
+  textarea{display:block;width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:11px;line-height:1.6;resize:vertical}
+  #ingestBody{min-height:150px}
+  .grow{flex:1;min-width:160px}
+  .btn{border:1px solid var(--line);color:var(--fg);background:var(--panel);
+    padding:8px 12px;border-radius:9px;font:inherit;font-size:11px;cursor:pointer}
+  .btn.primary{border:0;background:linear-gradient(135deg,var(--c1),var(--c2));color:#fff;font-weight:600}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:9px;margin-bottom:12px}
+  .card{border:1px solid var(--line);border-radius:13px;padding:12px 13px;position:relative;overflow:hidden;
+    background:linear-gradient(150deg,var(--panel),color-mix(in srgb,var(--c1) 5%,var(--panel)))}
+  .card::before{content:"";position:absolute;top:-18px;right:-18px;width:70px;height:70px;border-radius:50%;
+    background:radial-gradient(circle,var(--tint,var(--c1)),transparent 70%);opacity:.18}
+  .k{font-size:10px;color:var(--muted);position:relative}
+  .v{font-size:21px;font-weight:700;margin-top:7px;position:relative;color:var(--tint,var(--fg))}
+  .v small{font-size:10px;color:var(--muted);font-weight:400;margin-left:2px}
+  .grid2{display:grid;grid-template-columns:1.4fr 1fr;gap:11px;margin-bottom:11px;align-items:stretch}
+  @media(max-width:820px){.grid2{grid-template-columns:1fr}}
+  .panel{border:1px solid var(--line);border-radius:13px;padding:13px 14px;background:var(--panel)}
+  /* 趋势图与右侧 Top8 同高：图按容器剩余高度拉伸，底部对齐，不留大块空白 */
+  .grid2>.panel{display:flex;flex-direction:column}
+  .grid2>.panel>.chart{flex:1 1 170px;min-height:150px;height:auto}
+  .ptitle{font-size:12px;font-weight:600;margin-bottom:11px;display:flex;align-items:center;gap:7px}
+  .tag{font-size:10px;color:var(--muted);font-weight:400;margin-left:auto}
+  .chart{width:100%;height:170px;display:block}
+  .bars{display:flex;flex-direction:column;gap:8px}
+  .brow{display:grid;grid-template-columns:1fr auto;gap:5px;font-size:10px}
+  .bname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bval{color:var(--warn);font-weight:600}
+  .btrack{grid-column:1/3;height:6px;border-radius:4px;background:var(--soft);overflow:hidden}
+  .bfill{height:100%;border-radius:4px;background:linear-gradient(90deg,var(--c1),var(--c2))}
+  table{width:100%;border-collapse:collapse;font-size:11px}
+  th{text-align:left;color:var(--muted);font-weight:500;padding:8px 7px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:9px 7px;border-bottom:1px solid var(--soft);vertical-align:top}
+  tr.clickable:hover{background:var(--soft);cursor:pointer}
+  .sql,.fp{font-family:ui-monospace,Menlo,Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px}
+  .fp{color:var(--c1);max-width:220px;font-size:10px}
+  .pill{font-size:9px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+  .pill.error{color:var(--err);border-color:var(--err)}
+  .pill.ok{color:var(--ok);border-color:var(--ok)}
+  .pill.unset{color:var(--muted)}
+  .dur{font-weight:600;font-variant-numeric:tabular-nums}
+  .dur.hot{color:var(--err)}.dur.warm{color:var(--warn)}.dur.cool{color:var(--ok)}
+  .foot{display:flex;align-items:center;justify-content:space-between;margin-top:10px;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+  .err{color:var(--err);border:1px solid var(--err);border-radius:10px;padding:9px 12px;margin-bottom:10px;
+    background:color-mix(in srgb,var(--err) 8%,transparent);font-size:11px}
+  .empty{padding:28px;text-align:center;color:var(--muted)}
+  .dims{display:grid;grid-template-columns:repeat(4,1fr);gap:11px}
+  @media(max-width:820px){.dims{grid-template-columns:repeat(2,1fr)}}
+  .dimrow{margin-bottom:6px}
+  .dimhead{display:flex;justify-content:space-between;font-size:10px;gap:5px}
+  .dimname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:76%}
+  .dimtrack{height:4px;background:var(--soft);border-radius:3px;margin-top:3px}
+  .dimfill{height:100%;background:linear-gradient(90deg,var(--c1),var(--c2));border-radius:3px}
+  .modal{position:fixed;inset:0;background:color-mix(in srgb,CanvasText 45%,transparent);
+    display:none;align-items:center;justify-content:center;padding:18px;z-index:10}
+  .modal.on{display:flex}
+  .mbox{width:min(820px,96vw);max-height:86vh;overflow:auto;background:var(--bg);
+    border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  .mbox h3{margin:0 0 4px;font-size:15px}
+  .mbox.wide{width:min(720px,96vw)}
+  .close{float:right;cursor:pointer;color:var(--muted);font-size:19px;line-height:1}
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:13px 0 14px}
+  .tabs button{border:0;background:none;color:var(--muted);font:inherit;font-size:12px;
+    padding:9px 13px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+  .tabs button.on{color:var(--fg);font-weight:600;border-bottom-color:var(--c1)}
+  .pane{display:none}.pane.on{display:block}
+  .hint{background:color-mix(in srgb,var(--c1) 7%,var(--panel));border:1px solid color-mix(in srgb,var(--c1) 25%,var(--line));
+    border-radius:10px;padding:11px 13px;font-size:11px;line-height:1.75;color:var(--fg);margin-bottom:12px}
+  .hint b{color:var(--c1)}
+  code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--soft);
+    border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:10px;color:var(--c2)}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  .row .grow{flex:1;min-width:120px}
+  .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:7px;margin:12px 0}
+  .kv div{background:var(--soft);border-radius:8px;padding:8px 10px;font-size:10px}
+  .kv b{color:var(--muted);font-weight:400;display:block;margin-bottom:3px}
+  pre{white-space:pre-wrap;word-break:break-word;background:var(--soft);border:1px solid var(--line);
+    border-radius:9px;padding:12px;font-size:11px;line-height:1.6;max-height:280px;overflow:auto}
+  .toast{position:fixed;bottom:18px;right:18px;background:linear-gradient(135deg,var(--c1),var(--c2));
+    color:#fff;padding:10px 15px;border-radius:9px;font-size:11px;opacity:0;transition:.25s;pointer-events:none;z-index:20}
+  .toast.on{opacity:1}
+  /* ===== 一级视图切换 ===== */
+  .viewtabs{display:flex;gap:4px;margin:2px 0 14px;border-bottom:1px solid var(--line)}
+  .viewtabs button{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:600;
+    padding:9px 16px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;display:flex;align-items:center;gap:7px}
+  .viewtabs button.on{color:var(--fg);border-bottom-color:var(--c1)}
+  .viewtabs button svg{width:15px;height:15px;flex:none;opacity:.7}
+  .viewtabs button.on svg{opacity:1;color:var(--c1)}
+  .vt-badge{background:var(--c1);color:#fff;border-radius:999px;font-size:9px;padding:1px 7px;font-weight:700;display:none}
+  .vt-badge.show{display:inline-block}
+  .view{display:none}.view.on{display:block}
+  /* ===== 来源标签 ===== */
+  .src-tag{display:inline-block;margin-top:3px;font-size:9px;padding:1px 7px;border-radius:999px;
+    border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+  .src-tag.mysql{color:#22d3ee;border-color:color-mix(in srgb,#22d3ee 45%,var(--line))}
+  .src-tag.mssql{color:#fbbf24;border-color:color-mix(in srgb,#fbbf24 45%,var(--line))}
+  .src-tag.live{color:var(--err);border-color:color-mix(in srgb,var(--err) 45%,var(--line))}
+  .src-tag.file{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
+  /* ===== 数据源卡片 ===== */
+  .ds-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:11px}
+  .ds-card{border:1px solid var(--line);border-radius:13px;padding:13px 14px;background:var(--panel);
+    display:flex;flex-direction:column;gap:10px}
+  .ds-head{display:flex;align-items:center;gap:9px}
+  .ds-name{font-size:13px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ds-type{font-size:9px;font-weight:700;padding:2px 8px;border-radius:6px;letter-spacing:.4px}
+  .ds-type.mysql{background:color-mix(in srgb,#22d3ee 16%,transparent);color:#22d3ee}
+  .ds-type.mssql{background:color-mix(in srgb,#fbbf24 16%,transparent);color:#fbbf24}
+  .ds-state{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:var(--muted);white-space:nowrap}
+  .ds-state i{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+  .ds-state.ok i{background:var(--ok);box-shadow:0 0 7px var(--ok)}
+  .ds-state.error i{background:var(--err);box-shadow:0 0 7px var(--err)}
+  .ds-state.never i{background:var(--muted)}
+  .ds-meta{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:10px}
+  .ds-meta div{min-width:0}
+  .ds-meta b{display:block;color:var(--muted);font-weight:400;margin-bottom:1px}
+  .ds-meta span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Menlo,Consolas,monospace}
+  .ds-last{font-size:10px;color:var(--muted);line-height:1.7;border-top:1px dashed var(--line);padding-top:8px}
+  .ds-last .sum{color:var(--fg)}
+  .ds-last .err{color:var(--err);word-break:break-all}
+  .ds-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:auto}
+  .ds-actions .btn{padding:6px 11px;font-size:10px}
+  .btn.danger{color:var(--err);border-color:color-mix(in srgb,var(--err) 40%,var(--line))}
+  .switch{position:relative;display:inline-block;width:34px;height:19px;flex:none}
+  .switch input{opacity:0;width:0;height:0}
+  .switch span{position:absolute;inset:0;background:var(--soft);border:1px solid var(--line);border-radius:999px;cursor:pointer;transition:.2s}
+  .switch span::before{content:"";position:absolute;width:13px;height:13px;left:2px;top:2px;border-radius:50%;background:var(--muted);transition:.2s}
+  .switch input:checked + span{background:linear-gradient(135deg,var(--c1),var(--c2));border-color:transparent}
+  .switch input:checked + span::before{transform:translateX(15px);background:#fff}
+  /* ===== 数据源表单 ===== */
+  .ds-form{display:grid;grid-template-columns:1fr 1fr;gap:11px 14px;margin:14px 0}
+  .ds-form label{display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--muted)}
+  .ds-form label.full{grid-column:1/-1}
+  .ds-form label.check{flex-direction:row;align-items:center;gap:8px;color:var(--fg);justify-content:flex-start}
+  .ds-form input,.ds-form select{width:100%}
+  .ds-test{font-size:11px;border-radius:9px;padding:9px 12px;margin:4px 0 10px;display:none;line-height:1.7}
+  .ds-test.on{display:block}
+  .ds-test.ok{background:color-mix(in srgb,var(--ok) 10%,transparent);border:1px solid color-mix(in srgb,var(--ok) 35%,var(--line))}
+  .ds-test.fail{background:color-mix(in srgb,var(--err) 10%,transparent);border:1px solid color-mix(in srgb,var(--err) 35%,var(--line))}
+  @media(max-width:640px){.ds-form{grid-template-columns:1fr}.ds-meta{grid-template-columns:1fr 1fr}}
+  /* ===== 连接池 ===== */
+  .pool-hero{display:grid;grid-template-columns:1.15fr 1fr;gap:11px;margin-bottom:11px}
+  @media(max-width:820px){.pool-hero{grid-template-columns:1fr}}
+  .meter{height:10px;border-radius:6px;background:var(--soft);overflow:hidden;margin-top:11px}
+  .meter>i{display:block;height:100%;border-radius:6px;transition:width .35s;
+    background:linear-gradient(90deg,var(--c1),var(--c2))}
+  .meter.warn>i{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
+  .meter.crit>i{background:linear-gradient(90deg,#ef4444,#fb7185)}
+  .bigv{font-size:29px;font-weight:700;line-height:1.15}
+  .bigv small{font-size:12px;color:var(--muted);font-weight:400;margin-left:3px}
+  .alerts{display:flex;flex-direction:column;gap:7px}
+  .al{font-size:11px;border-radius:9px;padding:8px 10px;line-height:1.6;
+    border:1px solid color-mix(in srgb,var(--warn) 35%,var(--line));
+    background:color-mix(in srgb,var(--warn) 10%,transparent)}
+  .al.crit{border-color:color-mix(in srgb,var(--err) 40%,var(--line));
+    background:color-mix(in srgb,var(--err) 12%,transparent)}
+  .al b{color:var(--warn)}.al.crit b{color:var(--err)}
+  .al.ok{border-color:color-mix(in srgb,var(--ok) 35%,var(--line));
+    background:color-mix(in srgb,var(--ok) 9%,transparent);color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="head">
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round">
+      <path d="M4 19V9m5 10V5m5 14v-7m5 7V8"/></svg></div>
+    <div><h1>SlowSQL Hub</h1><div class="sub">慢 SQL 上报与查询分析 · 数据由常驻服务提供，经插件 Sidecar 读取</div>
+      <div class="sub" id="verLine"></div></div>
+    <div class="live"><span class="dot" id="dot"></span><span id="liveText">连接中…</span></div>
+  </div>
+  <div class="viewtabs" id="viewTabs">
+    <button data-v="dash" class="on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 3v16.5a1.5 1.5 0 0 0 1.5 1.5H21"/><path d="M7 16.5V12"/><path d="M12 16.5V7.5"/><path d="M17 16.5V10"/></svg>
+      慢 SQL 分析</button>
+    <button data-v="ds">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <ellipse cx="12" cy="5.5" rx="7" ry="2.8"/><path d="M5 5.5v6c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8v-6"/>
+        <path d="M5 11.5v6c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8v-6"/></svg>
+      数据源巡检<span class="vt-badge" id="dsBadge"></span></button>
+    <button data-v="pool">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 3v4"/><path d="M15 3v4"/><path d="M6 7h12v3a6 6 0 0 1-6 6 6 6 0 0 1-6-6V7Z"/><path d="M12 16v5"/></svg>
+      连接池</button>
+  </div>
+  <div id="viewDash" class="view on">
+  <div class="bar">
+    <div class="seg" id="ranges">
+      <button data-r="1h">1 小时</button><button data-r="12h" class="on">12 小时</button>
+      <button data-r="24h">24 小时</button>
+      <button data-r="7d">7 天</button><button data-r="30d">30 天</button><button data-r="all">全部</button>
+    </div>
+    <input id="search" class="grow" placeholder="搜索 SQL / 指纹 / TraceID…">
+    <select id="source" title="按采集来源筛选">
+      <option value="">全部来源</option>
+      <option value="prefix:dbprobe-mysql">MySQL 巡检</option>
+      <option value="prefix:dbprobe-mssql">SQL Server 巡检</option>
+      <option value="source:otlp">文件慢日志</option>
+      <option value="source:api">手动上报</option>
+    </select>
+    <select id="ds" title="按数据源筛选"><option value="">全部数据源</option></select>
+    <select id="status"><option value="">全部状态</option><option value="error">错误</option>
+      <option value="unset">未判定</option><option value="ok">正常</option></select>
+    <select id="order"><option value="duration_ms">按耗时</option><option value="ts_ns">按时间</option>
+      <option value="rows_examined">按扫描行</option></select>
+    <button class="btn" id="refresh">刷新</button>
+    <button class="btn primary" id="openIngest">上报 / 定期配置</button>
+  </div>
+  <div id="errBox"></div>
+  <div class="cards" id="cards"></div>
+  <div class="grid2">
+    <div class="panel">
+      <div class="ptitle">耗时趋势 <span class="tag">柱=条数 · 线=P95 · 左新右旧</span></div>
+      <svg class="chart" id="chart" viewBox="0 0 700 170" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="panel">
+      <div class="ptitle">指纹热点 Top 8 <span class="tag">按平均耗时</span></div>
+      <div class="bars" id="topBars"></div>
+    </div>
+  </div>
+  <div class="panel" style="margin-bottom:11px">
+    <div class="ptitle">维度分布 <span class="tag">用户 / 客户端 / 服务 / 库</span></div>
+    <div class="dims" id="dims"></div>
+  </div>
+  <div class="panel">
+    <div class="ptitle">慢查询列表 <span class="tag" id="listTag"></span></div>
+    <div style="overflow:auto">
+      <table><thead><tr><th>时间</th><th>语句摘要</th><th>指纹</th><th>耗时</th>
+        <th>扫描行</th><th>用户</th><th>客户端</th><th>状态</th></tr></thead>
+        <tbody id="tbody"></tbody></table>
+    </div>
+    <div class="foot">
+      <button class="btn" id="prev">上一页</button><span id="pageInfo">—</span>
+      <button class="btn" id="next">下一页</button>
+    </div>
+  </div>
+  </div><!-- /viewDash -->
+
+  <div id="viewDs" class="view">
+    <div class="hint">
+      <b>主动巡检，无需在数据库主机装采集器、无需开启文件慢日志。</b>
+      hub 直接连接数据库，从 MySQL <code>performance_schema.events_statements_summary_by_digest</code>
+      或 SQL Server <code>sys.dm_exec_query_stats</code> 拉取聚合统计，按间隔做差分并写入下方分析看板；
+      同时采集 <code>processlist</code> / <code>dm_exec_requests</code> 中的实时长查询。
+      首次采集会把当前累计的慢指纹立即入库，之后为窗口增量。
+    </div>
+    <div class="bar" style="margin-top:0">
+      <button class="btn primary" id="dsAdd">＋ 新增数据源</button>
+      <button class="btn" id="dsRefresh">刷新状态</button>
+      <span class="sub" id="dsSummary" style="margin-left:auto"></span>
+    </div>
+    <div id="dsErr"></div>
+    <div class="ds-grid" id="dsList"></div>
+  </div><!-- /viewDs -->
+
+  <div id="viewPool" class="view">
+    <div class="hint">
+      <b>连接池水位：慢 SQL 和「连接被打满」是一体两面。</b>
+      一条耗时数秒的大图/冷查询会把池里的连接长时间占住，并发一高池就扩到上限，
+      MySQL 侧 <code>Threads_connected</code> 逼近 <code>max_connections</code>，新请求只能排队或被拒。
+      这里每轮巡检顺带采一次水位，用于区分三种病因：<b>池太小</b>、<b>连接不回收（Sleep 堆积）</b>、<b>慢查询占位</b>。
+    </div>
+    <div class="bar" style="margin-top:0">
+      <select id="poolDs" title="选择数据源" style="min-width:170px"></select>
+      <div class="seg" id="poolRanges">
+        <button data-r="1h">1 小时</button>
+        <button data-r="12h" class="on">12 小时</button>
+        <button data-r="24h">24 小时</button>
+        <button data-r="7d">7 天</button>
+        <button data-r="30d">30 天</button>
+      </div>
+      <button class="btn" id="poolRefresh">刷新</button>
+      <span class="sub" id="poolMeta" style="margin-left:auto"></span>
+    </div>
+    <div id="poolErr"></div>
+
+    <div class="pool-hero">
+      <div class="panel">
+        <div class="ptitle">连接水位 <span class="tag" id="poolAt"></span></div>
+        <div class="bigv" id="poolBig">—</div>
+        <div class="meter" id="poolMeter"><i style="width:0"></i></div>
+        <div class="sub" id="poolSub" style="margin-top:9px;line-height:1.9"></div>
+      </div>
+      <div class="panel">
+        <div class="ptitle">连接池告警 <span class="tag" id="poolAlertTag"></span></div>
+        <div class="alerts" id="poolAlerts"></div>
+      </div>
+    </div>
+
+    <div class="cards" id="poolCards"></div>
+
+    <div class="panel" style="margin-bottom:11px">
+      <div class="ptitle">连接数趋势 <span class="tag" id="poolChartTag">柱=连接数 · 虚线=上限 · 左新右旧</span></div>
+      <svg class="chart" id="poolChart" viewBox="0 0 700 170" preserveAspectRatio="none"></svg>
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <div class="ptitle">客户端（Pod）分布 <span class="tag">当前连接 / 累计语句</span></div>
+        <div style="overflow:auto;max-height:320px"><table><thead><tr>
+          <th>客户端</th><th>连接</th><th>Sleep</th><th>活跃</th><th>最长空闲</th><th>累计语句</th>
+        </tr></thead><tbody id="poolHosts"></tbody></table></div>
+      </div>
+      <div class="panel">
+        <div class="ptitle">账号 / 库分布 <span class="tag">当前连接</span></div>
+        <div id="poolDims"></div>
+      </div>
+    </div>
+  </div><!-- /viewPool -->
+</div>
+
+<div class="modal" id="detailModal"><div class="mbox">
+  <span class="close" id="closeDetail">×</span><h3>SQL 详情</h3><div class="sub" id="dSub"></div>
+  <div class="kv" id="dKv"></div><pre id="dSql"></pre>
+</div></div>
+
+<div class="modal" id="ingestModal"><div class="mbox wide">
+  <span class="close" id="closeIngest">×</span><h3>慢 SQL 上报</h3>
+  <div class="sub">手动补报单条数据，或配置采集器定期自动上报</div>
+  <div class="tabs" id="ingestTabs">
+    <button data-p="manual" class="on">手动上报</button>
+    <button data-p="auto">自动 / 定期上报</button>
+  </div>
+
+  <div class="pane on" id="paneManual">
+    <div class="hint">粘贴 <b>单条 JSON 或 JSON 数组</b> 立即写入常驻服务。OTLP 采集器请走「自动 / 定期上报」页签，不要在这里刷数据。</div>
+    <textarea id="ingestBody" rows="8">{"service":"demo-mysql","db_user":"app","statement":"SELECT * FROM orders WHERE user_id = 12345","duration_ms":1520,"rows_examined":88000,"peer":"192.0.2.8"}</textarea>
+    <div class="row">
+      <button class="btn primary" id="doIngest">发送上报</button>
+      <button class="btn" id="formatIngest">格式化 JSON</button>
+      <button class="btn" id="sampleIngest">填入示例数组</button>
+    </div>
+    <pre id="ingestResult" style="margin-top:11px;min-height:36px">结果将显示在这里</pre>
+  </div>
+
+  <div class="pane" id="paneAuto">
+    <div class="hint">
+      定期上报由 <b>独立采集器</b> 完成，不依赖本插件/工作台开关：
+      采集器每 <code>FLUSH_INTERVAL_SEC</code> 秒读一次 MySQL 慢日志并批量 POST 到常驻服务 <code>/v1/traces</code>。
+      断连时落 spool，恢复后自动补发。<b>本页只读展示，无需手动操作。</b>
+    </div>
+    <div style="font-size:11px;line-height:2">
+      <div>采集器容器：<code>mysql-otel-collector</code>（独立 compose 项目 <code>mysql-otel-collector</code>）</div>
+      <div>目标端点：<code id="autoEndpoint">OTEL_ENDPOINT → 常驻服务 8080</code></div>
+      <div>上报间隔：<code id="autoInterval">FLUSH_INTERVAL_SEC = 10s</code></div>
+      <div>数据量：<code id="autoCount">加载中…</code></div>
+    </div>
+    <div class="hint" style="margin-top:12px;margin-bottom:0">
+      <b>调整定期频率</b>：在采集器宿主编辑 <code>docker-compose.yml</code> 的 <code>FLUSH_INTERVAL_SEC</code>（秒），
+      然后 <code>docker compose -p mysql-otel-collector up -d</code>。停止定期上报：<code>docker compose -p mysql-otel-collector down</code>。
+    </div>
+  </div>
+</div></div>
+
+<div class="modal" id="dsModal"><div class="mbox wide">
+  <span class="close" id="dsClose">×</span>
+  <h3 id="dsModalTitle">新增数据源</h3>
+  <div class="sub">hub 按间隔主动连接数据库巡检；密码仅保存在 hub 的 SQLite 中，列表不回显，编辑时留空表示不修改。</div>
+  <div class="ds-form">
+    <label>数据源名称（唯一，用于看板“服务”维度）
+      <input id="fName" placeholder="如 demo-mysql / demo-mssql"></label>
+    <label>数据库类型
+      <select id="fType">
+        <option value="mysql">MySQL（业务库）</option>
+        <option value="mssql">SQL Server（业务库）</option>
+      </select></label>
+    <label>主机地址
+      <input id="fHost" placeholder="192.0.2.10"></label>
+    <label>端口
+      <input id="fPort" type="number" value="3306"></label>
+    <label>用户名
+      <input id="fUser" placeholder="root / monitor_user / readonly"></label>
+    <label>密码
+      <input id="fPass" type="password" placeholder="编辑时留空表示不修改"></label>
+    <label class="full">默认库（可空；MySQL 空=全部非系统库，SQL Server 可留空使用默认库）
+      <input id="fDb" placeholder="demo_db / app_db"></label>
+    <label>巡检间隔（秒，最小 10）
+      <input id="fInterval" type="number" value="60"></label>
+    <label>慢查询阈值（毫秒，窗口平均/历史最大超过即入库）
+      <input id="fMinMs" type="number" value="100"></label>
+    <label>实时长查询阈值（秒）
+      <input id="fLiveS" type="number" value="2"></label>
+    <label class="check"><input id="fLive" type="checkbox" checked> 采集实时长查询（processlist / dm_exec_requests）</label>
+    <label class="check"><input id="fEnabled" type="checkbox" checked> 保存后启用自动巡检</label>
+  </div>
+  <div class="ds-test" id="dsTestResult"></div>
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn" id="dsTestBtn">测试连接</button>
+    <button class="btn primary" id="dsSaveBtn">保存并启用</button>
+  </div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  const bridge = window.dbxPlugin;
+  let LAST_SERIES=null, LAST_POOL=null;
+  let RANGE='12h', PAGE=0, SIZE=25, TOTAL=0, connectionId=null, connConfig=null;
+
+  function $(s){return document.querySelector(s)}
+  function call(method, params, timeout){
+    const p = Object.assign({connectionId: connectionId||undefined}, params||{});
+    // 透传连接配置：sidecar 重启/多标签后内存 session 丢失，靠它即时解析 hub 地址。
+    if(connConfig && !p.external_config) p.external_config = connConfig;
+    return bridge.invoke(method, p, {timeoutMs: timeout||15000});
+  }
+  function captureCtx(ctx){
+    const c = ctx || {};
+    connectionId = c.connectionId || null;
+    connConfig = c.external_config || (c.connection && c.connection.external_config) || null;
+  }
+  function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2200)}
+  function err(m){
+    const box=$('#errBox');
+    box.innerHTML = m ? '<div class="err">'+esc(m)+'</div>' : '';
+  }
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+  function fmtMs(ms){ms=Number(ms)||0;return ms>=1000?(ms/1000).toFixed(2)+' s':ms.toFixed(1)+' ms'}
+  function durCls(ms){return ms>=1000?'hot':ms>=300?'warm':'cool'}
+  function filters(){
+    const p={range:RANGE,limit:SIZE,offset:PAGE*SIZE};
+    const s=$('#search').value.trim(), st=$('#status').value, o=$('#order').value;
+    if(s)p.search=s; if(st)p.status=st; if(o)p.order=o;
+    const src=$('#source').value;
+    if(src){
+      if(src.indexOf('prefix:')===0) p.source_prefix=src.slice(7);
+      else if(src.indexOf('source:')===0) p.source=src.slice(7);
+    }
+    const dsel=$('#ds');
+    if(dsel && dsel.value) p.service=dsel.value;
+    return p;
+  }
+  function srcLabel(s){
+    return ({
+      'dbprobe-mysql':'MySQL 巡检','dbprobe-mssql':'SQL Server 巡检',
+      'dbprobe-mysql-live':'MySQL 实时','dbprobe-mssql-live':'SQL Server 实时',
+      'otlp':'文件慢日志','api':'手动上报'
+    })[s] || (s||'未知来源');
+  }
+  function srcCls(s){
+    if(!s) return '';
+    if(s.indexOf('mysql')===0) return s.indexOf('live')>=0?'live':'mysql';
+    if(s.indexOf('mssql')===0) return s.indexOf('live')>=0?'live':'mssql';
+    if(s==='otlp') return 'file';
+    return '';
+  }
+  function fmtTime(ns){
+    if(!ns) return '—';
+    return new Date(ns/1e6).toLocaleString('zh-CN',{hour12:false});
+  }
+  function parseRaw(q){
+    if(!q||!q.raw_attrs) return {};
+    if(typeof q.raw_attrs==='object') return q.raw_attrs;
+    try{return JSON.parse(q.raw_attrs||'{}')}catch(e){return {}}
+  }
+  // rows_examined 为 null 表示该记录不携带“窗口增量扫描行”（首次快照/实时长查询），
+  // 历史累计值放在 raw_attrs，不能与增量混为一谈，故列表显示 — 而非 0。
+  function rowsCell(q){
+    if(q.rows_examined==null)
+      return '<span style="color:var(--muted)" title="首次快照/实时记录不携带窗口增量扫描行；历史累计值见详情">—</span>';
+    return Number(q.rows_examined).toLocaleString();
+  }
+  function modeText(m,raw){
+    const map={initial:'首次快照（历史累计，未计入增量）',delta:'窗口增量差分',live:'实时长查询'};
+    let t=map[m]||m||'';
+    if(raw&&raw.merged_rows) t+='（合并 '+raw.merged_rows+' 个执行句柄）';
+    return t;
+  }
+
+  function renderCards(s){
+    const items=[
+      ['慢查询总数',s.total,'条','var(--c1)'],['平均耗时',fmtMs(s.avg_ms),'','var(--c2)'],
+      ['P95 耗时',fmtMs(s.p95_ms),'','var(--warn)'],['最大耗时',fmtMs(s.max_ms),'','var(--err)'],
+      ['错误语句',s.errors,'条','var(--err)'],['不同指纹',s.fingerprints,'个','var(--ok)'],
+      ['累计扫描行',Number(s.rows_examined||0).toLocaleString(),'行','var(--c1)'],
+      ['P99 耗时',fmtMs(s.p99_ms),'','var(--c2)']
+    ];
+    $('#cards').innerHTML=items.map(([k,v,u,c])=>'<div class="card" style="--tint:'+c+'">'+
+      '<div class="k">'+k+'</div><div class="v">'+v+'<small>'+u+'</small></div></div>').join('');
+  }
+
+  function renderChart(series){
+    const svg=$('#chart');
+    if(!svg) return;
+    // 坐标按容器实际像素宽度建 viewBox：宽屏下柱子只有 16px 封顶，不会被拉成一片色块。
+    // 高度同样取容器实际高度（与右侧 Top8 同高），避免图下方留一片空白。
+    const W=Math.max(320,Math.round(svg.clientWidth||700));
+    const H=Math.max(150,Math.round(svg.getBoundingClientRect().height||170)),PL=42,PB=22,PT=10,PR=8;
+    svg.setAttribute('viewBox','0 0 '+W+' '+H);
+    if(!series||!series.length){svg.innerHTML='<text x="'+(W/2)+'" y="'+(H/2)+'" text-anchor="middle" fill="var(--muted)" font-size="12">该时间范围无数据</text>';return}
+    const maxC=Math.max.apply(null,series.map(b=>b.count).concat([1]));
+    const maxP=Math.max.apply(null,series.map(b=>b.p95_ms).concat([1]));
+    const n=series.length, iw=W-PL-PR, ih=H-PT-PB;
+    // 时间轴倒序：最新的一桶贴左边，越往右越早。读数习惯「先看现在」，也避免新数据挤在最右边缘。
+    const band=iw/n, x=i=>PL+(n-1-i+.5)*band;
+    const bw=Math.max(2,Math.min(band*.62,16));
+    let grid='';
+    for(let i=0;i<=4;i++){const y=PT+ih*i/4;
+      grid+='<line x1="'+PL+'" y1="'+y+'" x2="'+(W-PR)+'" y2="'+y+'" stroke="var(--soft)"/>'+
+        '<text x="'+(PL-5)+'" y="'+(y+4)+'" text-anchor="end" fill="var(--muted)" font-size="9">'+Math.round(maxC*(4-i)/4)+'</text>'}
+    let bars='',line='';
+    series.forEach((b,i)=>{
+      const h=b.count/maxC*ih;
+      bars+='<rect x="'+(x(i)-bw/2)+'" y="'+(PT+ih-h)+'" width="'+bw+'" height="'+h+'" rx="3" fill="url(#bg)"><title>'+esc(b.label)+' · '+b.count+' 条</title></rect>';
+      const py=PT+ih-(b.p95_ms/maxP)*ih;
+      line+=(i?' L':'M')+x(i)+' '+py;
+    });
+    const labelStep=Math.max(1,Math.ceil(n/Math.max(2,Math.floor(iw/72))));
+    let labels='';
+    series.forEach((b,i)=>{if(i%labelStep===0)labels+='<text x="'+x(i)+'" y="'+(H-5)+'" text-anchor="middle" fill="var(--muted)" font-size="9">'+esc(b.label)+'</text>'});
+    svg.innerHTML='<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">'+
+      '<stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#7c5cff"/></linearGradient></defs>'+
+      grid+bars+'<path d="'+line+'" fill="none" stroke="#fbbf24" stroke-width="2"/>'+labels;
+  }
+
+  function renderTop(top){
+    const arr=top||[], max=Math.max.apply(null,arr.map(t=>t.avg_ms).concat([1]));
+    $('#topBars').innerHTML=arr.length?arr.map(t=>'<div class="brow">'+
+      '<span class="bname" title="'+esc(t.fingerprint)+'">'+esc(t.name)+'</span>'+
+      '<span class="bval">'+fmtMs(t.avg_ms)+' ×'+t.count+'</span>'+
+      '<div class="btrack"><div class="bfill" style="width:'+Math.max(3,t.avg_ms/max*100)+'%"></div></div></div>').join('')
+      :'<div class="empty">暂无数据</div>';
+  }
+
+  function renderDims(d){
+    const groups=[['用户','users'],['客户端','peers'],['服务','services'],['数据库','databases']];
+    $('#dims').innerHTML=groups.map(([label,key])=>{
+      const rows=d[key]||[], max=Math.max.apply(null,rows.map(r=>r.count).concat([1]));
+      return '<div><div class="k" style="margin-bottom:8px">'+label+'</div>'+
+        (rows.length?rows.map(r=>'<div class="dimrow"><div class="dimhead">'+
+          '<span class="dimname" title="'+esc(r.value)+'">'+esc(r.value)+'</span><span>'+r.count+'</span></div>'+
+          '<div class="dimtrack"><div class="dimfill" style="width:'+r.count/max*100+'%"></div></div></div>').join('')
+          :'<div class="k">无</div>')+'</div>';
+    }).join('');
+  }
+
+  function renderList(data){
+    TOTAL=data.total||0;$('#listTag').textContent='共 '+TOTAL+' 条';
+    $('#tbody').innerHTML=(data.queries||[]).length?data.queries.map(q=>'<tr class="clickable" data-id="'+q.id+'">'+
+      '<td style="white-space:nowrap;color:var(--muted)">'+new Date(q.ts_ns/1e6).toLocaleString('zh-CN',{hour12:false})+'</td>'+
+      '<td><div class="sql" title="'+esc(q.statement)+'">'+esc(q.name||q.statement)+'</div>'+
+        '<span class="src-tag '+srcCls(q.source)+'">'+esc(srcLabel(q.source))+'</span></td>'+
+      '<td><div class="fp" title="'+esc(q.fingerprint)+'">'+esc(q.fingerprint)+'</div></td>'+
+      '<td class="dur '+durCls(q.duration_ms)+'">'+fmtMs(q.duration_ms)+'</td>'+
+      '<td>'+rowsCell(q)+'</td>'+
+      '<td>'+esc(q.db_user||'—')+'</td><td>'+esc(q.peer||'—')+'</td>'+
+      '<td><span class="pill '+q.status_code+'">'+esc(q.status_code)+'</span></td></tr>').join('')
+      :'<tr><td colspan="8" class="empty">该条件下没有慢查询记录</td></tr>';
+    const pages=Math.max(1,Math.ceil(TOTAL/SIZE));
+    $('#pageInfo').textContent='第 '+(PAGE+1)+' / '+pages+' 页';
+    $('#prev').disabled=PAGE<=0;$('#next').disabled=PAGE+1>=pages;
+  }
+
+  async function detail(id){
+    try{
+      const q=await call('slowsql/query',{id:id});
+      const raw=parseRaw(q);
+      $('#dSub').textContent=new Date(q.ts_ns/1e6).toLocaleString('zh-CN',{hour12:false})+' · '+(q.service||'');
+      const dash=v=>(v==null||v==='')?'—':v;
+      const kv=[['耗时',fmtMs(q.duration_ms)],
+        ['扫描行',q.rows_examined==null?'—（该记录无窗口增量扫描行）':Number(q.rows_examined).toLocaleString()],
+        ['发送行',q.rows_sent==null?'—':Number(q.rows_sent).toLocaleString()],
+        ['锁等待',(q.lock_time_s||0)+' s'],['用户',dash(q.db_user)],
+        ['客户端',dash(q.peer)],['库',dash(q.db_name)],['状态',dash(q.status_code)],
+        ['来源',srcLabel(q.source)+(q.source?' ('+q.source+')':'')]];
+      if(raw.mode) kv.splice(1,0,['采集模式',modeText(raw.mode,raw)]);
+      if(raw.logical_reads_cum!=null) kv.push(['累计逻辑读',Number(raw.logical_reads_cum).toLocaleString()+' 行（首次快照累计值）']);
+      if(raw.rows_examined_cum!=null) kv.push(['累计扫描行',Number(raw.rows_examined_cum).toLocaleString()+' 行（首次快照累计值）']);
+      if(raw.count!=null&&raw.mode==='delta') kv.push(['窗口执行次数',raw.count+' 次']);
+      if(q.trace_id) kv.push(['TraceID',q.trace_id]);
+      $('#dKv').innerHTML=kv.map(([k,v])=>'<div><b>'+k+'</b>'+esc(v)+'</div>').join('');
+      $('#dSql').textContent=q.statement;$('#detailModal').classList.add('on');
+    }catch(e){toast('加载失败: '+e.message)}
+  }
+
+  async function load(){
+    err('');
+    try{
+      const p=filters();
+      const [stats,top,dims,list]=await Promise.all([
+        call('slowsql/stats',p),call('slowsql/top',{range:RANGE,by:'avg',limit:8}),
+        call('slowsql/dimensions',{range:RANGE}),call('slowsql/queries',p)]);
+      LAST_SERIES=stats.series;renderCards(stats);renderChart(stats.series);renderTop(top.top);renderDims(dims);renderList(list);
+      $('#dot').classList.remove('off');$('#liveText').textContent='服务在线 · '+stats.total+' 条 / '+stats.range;
+    }catch(e){
+      $('#dot').classList.add('off');$('#liveText').textContent='服务不可达';
+      err('读取常驻服务失败：'+(e.message||e)+'。请确认 slowsql-hub 在运行，且连接配置中的 host/port 正确。');
+    }
+  }
+
+  $('#ranges').addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    document.querySelectorAll('#ranges button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+    RANGE=b.dataset.r;PAGE=0;load();
+  });
+  $('#refresh').onclick=()=>load();
+  $('#search').addEventListener('keydown',e=>{if(e.key==='Enter'){PAGE=0;load()}});
+  $('#status').onchange=()=>{PAGE=0;load()};$('#order').onchange=()=>{PAGE=0;load()};
+  $('#source').onchange=()=>{PAGE=0;load()};
+  $('#ds').onchange=()=>{PAGE=0;load()};
+  $('#prev').onclick=()=>{if(PAGE>0){PAGE--;load()}};
+  $('#next').onclick=()=>{if(PAGE+1<Math.ceil(TOTAL/SIZE)){PAGE++;load()}};
+  $('#tbody').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(tr)detail(tr.dataset.id)});
+  $('#closeDetail').onclick=()=>$('#detailModal').classList.remove('on');
+  $('#detailModal').onclick=e=>{if(e.target.id==='detailModal')$('#detailModal').classList.remove('on')};
+  $('#openIngest').onclick=()=>{$('#ingestModal').classList.add('on');loadAutoInfo()};
+  $('#closeIngest').onclick=()=>$('#ingestModal').classList.remove('on');
+  $('#ingestModal').onclick=e=>{if(e.target.id==='ingestModal')$('#ingestModal').classList.remove('on')};
+  $('#ingestTabs').addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    document.querySelectorAll('#ingestTabs button').forEach(x=>x.classList.remove('on'));
+    document.querySelectorAll('#ingestModal .pane').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');$('#pane'+b.dataset.p[0].toUpperCase()+b.dataset.p.slice(1)).classList.add('on');
+    if(b.dataset.p==='auto')loadAutoInfo();
+  });
+  async function loadAutoInfo(){
+    try{
+      const s=await call('slowsql/stats',{range:'all'});
+      $('#autoCount').textContent=(s.total||0)+' 条慢 SQL / '+(s.fingerprints||0)+' 个指纹';
+    }catch(e){$('#autoCount').textContent='统计读取失败：'+(e.message||e)}
+  }
+  $('#formatIngest').onclick=()=>{
+    try{const v=JSON.parse($('#ingestBody').value);$('#ingestBody').value=JSON.stringify(v,null,2);$('#ingestResult').textContent='已格式化'}
+    catch(e){$('#ingestResult').textContent='JSON 格式错误：'+(e.message||e)}
+  };
+  $('#sampleIngest').onclick=()=>{
+    $('#ingestBody').value=JSON.stringify([
+      {service:'demo-mysql',db_user:'app',statement:'SELECT * FROM orders WHERE user_id = 12345',duration_ms:1520,rows_examined:88000,peer:'192.0.2.8'},
+      {service:'demo-mysql',db_user:'report',statement:"UPDATE inventory SET qty=qty-1 WHERE sku='ABC'",duration_ms:860,rows_examined:230,peer:'192.0.2.9',status:'error'}
+    ],null,2);
+    $('#ingestResult').textContent='已填入 2 条示例，可修改后上报';
+  };
+  $('#doIngest').onclick=async()=>{
+    try{
+      let body;try{body=JSON.parse($('#ingestBody').value)}catch(_){throw new Error('JSON 格式错误')}
+      const r=await call('slowsql/ingest',{body:body});
+      $('#ingestResult').textContent=JSON.stringify(r,null,2);toast('已上报 '+(r.accepted||0)+' 条');load();
+    }catch(e){$('#ingestResult').textContent='错误: '+(e.message||e)}
+  };
+
+  // ================= 数据源巡检（主动采集 MySQL / SQL Server） =================
+  // ===== 版本与变更记录 =====
+  // 约定：每发一版必须把本次新增/修复/口径调整登记在这里（按日期降序），随包一起发。
+  const VERSION='1.3.6';
+  const CHANGELOG=[
+    {v:'1.3.6',d:'2026-12-11',items:[
+      '耗时趋势图高度改为跟随容器：与右侧「指纹热点 Top 8」底部对齐，宽屏下不再留一大块空白',
+      '三个视图标签的 emoji 换成线性 SVG 图标（图表 / 数据库 / 连接池），选中态用主题色描边',
+      '连接池趋势：分桶与时间窗按「实际有数据的跨度」定标，选 30 天但只有 5 小时历史时不再压成一根柱；标题标注实际覆盖时长与历史起点',
+      '连接池水位卡新增「样本历史」行：历史从何时开始积累、多少条、保留 30 天（样本持久化在 hub 的 SQLite，容器重启不丢）'
+    ]},
+    {v:'1.3.5',d:'2026-12-11',items:[
+      '修复：编辑数据源时密码框留空，测试连接拿空密码去连导致 1045 Access denied；现在沿用已保存的密码',
+      '连接失败提示改为一行可读文案（错误码 + 常见原因），不再把驱动元组和 JSON 外壳直接抛到界面'
+    ]},
+    {v:'1.3.4',d:'2026-12-11',items:[
+      '两个趋势图的时间轴改为倒序：最新数据贴左边，越往右越早（原来最新数据挤在最右边缘，采样稀疏时容易看不清）',
+      '连接池趋势的采样区间底色、刻度对齐随之改为左侧起算'
+    ]},
+    {v:'1.3.3',d:'2026-12-11',items:[
+      '连接池趋势：柱子与刻度在右边缘做内向钳制，最右刻度改右对齐，不再被裁掉',
+      '数据只覆盖窗口一小段时给采样区间加底色，避免看起来像渲染缺陷'
+    ]},
+    {v:'1.3.2',d:'2026-12-11',items:[
+      '默认时间窗改为 12 小时（慢 SQL 分析与连接池两个视图一致）',
+      '趋势图坐标改为按容器实际像素宽度建 viewBox：宽屏下柱宽 16px 封顶，不再被拉伸成一片色块',
+      '连接池趋势横轴按「请求的时间窗」定标而不是按点数平分，最近一小时的采样只占右侧一小段；刻度按 ≥78px 间距自动抽稀',
+      '窗口宽度变化时按新宽度重绘，不重新请求接口'
+    ]},
+    {v:'1.3.1',d:'2026-12-11',items:[
+      '连接数趋势纵轴改按实际连接数定标（原来按 max_connections=500 定标，几十条连接会被压成一条线）',
+      '上限线仅在视野内时画实线；未触及时在右上角标注「max_connections N（当前未触及）」'
+    ]},
+    {v:'1.3.0',d:'2026-12-11',items:[
+      '新增「连接池」视图：水位仪表、连接数趋势、按客户端 Pod 的分布、账号/库分布、连接池告警',
+      'hub 巡检每轮顺带采一次连接池水位（pool_samples 时序表），慢 SQL 与「连接被打满」同源对照',
+      '数据源卡片新增「连接 x/y · n%」一行，含活跃/Sleep 与告警数',
+      '支持接入多个 MySQL / SQL Server 数据源，覆盖业务库与监控库',
+      '口径：按客户端的语句量与累计耗时取自 performance_schema 数值列，不用 sys.host_summary 的格式化字符串'
+    ]},
+    {v:'1.2.0',d:'2026-12-10',items:[
+      '数据源管理（增删改/测试/启停/立即采集）与「按数据源筛选」',
+      '接入示例 MySQL 实例；MySQL 采集新增峰值触发与按实例阈值（min_ms 可配）'
+    ]}
+  ];
+  $('#verLine').textContent='v'+VERSION+' · '+CHANGELOG[0].d;
+  $('#verLine').title=CHANGELOG.map(c=>'v'+c.v+'（'+c.d+'）\n- '+c.items.join('\n- ')).join('\n\n');
+
+  let DS_LIST=[], dsEditingId=null, dsView=false, poolView=false, POOL_DS=null, POOL_RANGE='12h';
+
+  function dsErr(m){ $('#dsErr').innerHTML = m ? '<div class="err">'+esc(m)+'</div>' : ''; }
+
+  async function loadDs(silent){
+    try{
+      const r = await call('slowsql/datasources', {}, 20000);
+      DS_LIST = Array.isArray(r.datasources) ? r.datasources : [];
+      renderDs();
+      const sel=$('#ds');
+      if(sel){
+        const cur=sel.value, names=DS_LIST.map(d=>d.name);
+        sel.innerHTML='<option value="">全部数据源</option>'+
+          DS_LIST.map(d=>'<option value="'+esc(d.name)+'">'+esc(d.name)+'</option>').join('');
+        sel.value = names.indexOf(cur)>=0 ? cur : '';
+      }
+      const enabled = DS_LIST.filter(d=>d.enabled).length;
+      const ok = DS_LIST.filter(d=>d.last_status==='ok').length;
+      $('#dsSummary').textContent = DS_LIST.length
+        ? ('共 '+DS_LIST.length+' 个数据源 · '+enabled+' 个启用 · '+ok+' 个正常') : '';
+      const badge=$('#dsBadge');
+      if(DS_LIST.length){ badge.textContent=DS_LIST.length; badge.classList.add('show'); }
+      else badge.classList.remove('show');
+      fillPoolDs();
+    }catch(e){ if(!silent) dsErr('加载数据源失败：'+(e.message||e)); }
+  }
+
+  function dsState(d){
+    if(d.last_status==='ok') return '<span class="ds-state ok"><i></i>正常</span>';
+    if(d.last_status==='error') return '<span class="ds-state error"><i></i>失败</span>';
+    return '<span class="ds-state never"><i></i>未采集</span>';
+  }
+  function dsTypeBadge(t){
+    return t==='mssql' ? '<span class="ds-type mssql">SQL Server</span>'
+                        : '<span class="ds-type mysql">MySQL</span>';
+  }
+  function renderDs(){
+    const box=$('#dsList');
+    if(!DS_LIST.length){
+      box.innerHTML='<div class="empty" style="grid-column:1/-1">还没有数据源。点「＋ 新增数据源」接入 MySQL 或 SQL Server，hub 会自动巡检慢 SQL。</div>';
+      return;
+    }
+    box.innerHTML=DS_LIST.map(d=>{
+      let sum='';
+      try{ const s=JSON.parse(d.last_summary||'{}');
+        if(s && (s.inserted||s.baseline||s.live)){
+          sum='本轮新增 <b class="sum">'+(s.inserted||0)+'</b> 条 · 基线 '+(s.baseline||0)+' · 实时 '+(s.live||0);
+        }
+        if(s && s.pool){
+          const p=s.pool, cls=p.pct>=95?'crit':(p.pct>=80?'warn':'');
+          sum+=(sum?'<br>':'')+'<span class="sum" style="color:var(--'+(cls||'ok')+')">连接 '+p.connected+'/'+p.max+' · '+p.pct+'%</span>'+
+            ' <span style="color:var(--muted)">（活跃 '+p.active+' / Sleep '+p.sleep+' · '+p.clients+' 个客户端'+
+            (p.alerts?(' · <b style="color:var(--warn)">'+p.alerts+' 条告警</b>'):'')+'）</span>';
+        }
+      }catch(_){}
+      const err = d.last_status==='error' && d.last_error
+        ? '<div class="err" style="margin-top:5px">'+esc(d.last_error)+'</div>' : '';
+      return '<div class="ds-card" data-id="'+d.id+'">'+
+        '<div class="ds-head">'+dsTypeBadge(d.db_type)+'<b class="ds-name" title="'+esc(d.name)+'">'+esc(d.name)+'</b>'+
+          dsState(d)+
+          '<label class="switch" title="启用/停用自动巡检"><input type="checkbox" data-act="toggle" data-id="'+d.id+'" '+(d.enabled?'checked':'')+'><span></span></label>'+
+        '</div>'+
+        '<div class="ds-meta">'+
+          '<div><b>地址</b><span>'+esc(d.host)+':'+d.port+'</span></div>'+
+          '<div><b>默认库</b><span>'+esc(d.database||'（全部业务库）')+'</span></div>'+
+          '<div><b>账号</b><span>'+esc(d.username||'—')+'</span></div>'+
+          '<div><b>间隔 / 阈值</b><span>'+d.interval_sec+'s / '+d.min_ms+'ms</span></div>'+
+        '</div>'+
+        '<div class="ds-last"><div>最后巡检：'+fmtTime(d.last_probe_at_ns)+'</div>'+
+          (sum?'<div>'+sum+'</div>':'')+err+'</div>'+
+        '<div class="ds-actions">'+
+          '<button class="btn" data-act="test" data-id="'+d.id+'">测试连接</button>'+
+          '<button class="btn primary" data-act="probe" data-id="'+d.id+'">立即采集</button>'+
+          '<button class="btn" data-act="edit" data-id="'+d.id+'">编辑</button>'+
+          '<button class="btn danger" data-act="del" data-id="'+d.id+'">删除</button>'+
+        '</div>'+
+      '</div>';
+    }).join('');
+  }
+
+  function openDsForm(d){
+    dsEditingId = d ? d.id : null;
+    $('#dsModalTitle').textContent = d ? ('编辑数据源 · '+d.name) : '新增数据源';
+    $('#fName').value = d?d.name:'';
+    $('#fType').value = d?d.db_type:'mysql';
+    $('#fHost').value = d?d.host:'';
+    $('#fPort').value = d?d.port:(d&&d.db_type==='mssql'?1433:3306);
+    $('#fUser').value = d?d.username:'';
+    $('#fPass').value = '';
+    $('#fPass').placeholder = d ? '留空表示不修改原密码' : '数据库密码';
+    $('#fDb').value = d?d.database:'';
+    $('#fInterval').value = d?d.interval_sec:60;
+    $('#fMinMs').value = d?d.min_ms:100;
+    $('#fLiveS').value = d?d.live_threshold_s:2;
+    $('#fLive').checked = d ? !!d.collect_live : true;
+    $('#fEnabled').checked = d ? !!d.enabled : true;
+    const tr=$('#dsTestResult'); tr.className='ds-test'; tr.textContent='';
+    $('#dsModal').classList.add('on');
+  }
+  function closeDsForm(){ $('#dsModal').classList.remove('on'); dsEditingId=null; }
+
+  function collectDsForm(){
+    return {
+      id: dsEditingId || undefined,
+      name: $('#fName').value.trim(),
+      db_type: $('#fType').value,
+      host: $('#fHost').value.trim(),
+      port: parseInt($('#fPort').value,10) || 0,
+      username: $('#fUser').value.trim(),
+      password: $('#fPass').value,
+      database: $('#fDb').value.trim(),
+      interval_sec: parseInt($('#fInterval').value,10)||60,
+      min_ms: parseFloat($('#fMinMs').value)||100,
+      live_threshold_s: parseFloat($('#fLiveS').value)||2,
+      collect_live: $('#fLive').checked?1:0,
+      enabled: $('#fEnabled').checked?1:0
+    };
+  }
+
+  async function saveDs(){
+    const data=collectDsForm();
+    if(!data.name||!data.host){ toast('请填写名称和主机'); return; }
+    try{
+      const r=await call('slowsql/datasource/save',{body:data},30000);
+      toast('已保存（id='+r.id+'）');
+      closeDsForm(); await loadDs();
+      if(data.enabled){
+        try{ await call('slowsql/datasource/probe',{body:{id:r.id}},60000); }catch(_){}
+        await loadDs(); load();
+      }
+    }catch(e){ toast('保存失败：'+hubErrText(e)); }
+  }
+
+  // hub 的错误体是 {"error":"..."}，sidecar 会包成 `hub 返回 400: {...}`；
+  // 这里把 JSON 外壳剥掉，只留人话，避免把一坨转义字符丢到界面上。
+  function hubErrText(e){
+    const s=String((e&&e.message)||e||'');
+    const i=s.indexOf('{');
+    if(i>=0){
+      try{ const o=JSON.parse(s.slice(i)); if(o&&o.error) return o.error; }catch(_){}
+    }
+    return s;
+  }
+
+  async function testDsFromForm(){
+    const data=collectDsForm();
+    const box=$('#dsTestResult');
+    box.className='ds-test on'; box.textContent='正在连接并检查权限…';
+    try{
+      const r=await call('slowsql/datasource/test',{body:data},30000);
+      if(r && r.ok===false){
+        box.className='ds-test on fail'; box.textContent='❌ 连接失败：'+(r.message||'未知错误');
+        return;
+      }
+      box.className='ds-test on ok';
+      const usingSaved=(data.id && !$('#fPass').value) ? ' <span style="color:var(--muted)">（沿用已保存的密码）</span>' : '';
+      box.innerHTML='✅ '+esc(r.message)+usingSaved+'<br>'+
+        (r.version?('版本：'+esc(r.version)+'<br>'):'')+
+        (r.current_user?('登录身份：'+esc(r.current_user)+' @ '+esc(r.server_host||'')+'<br>'):'')+
+        (r.digest_rows!=null?('digest 指纹数：'+r.digest_rows+'<br>'):'')+
+        (r.query_stats_rows!=null?('query_stats 行数：'+r.query_stats_rows+'<br>'):'')+
+        (r.can_view_server_state!=null?('VIEW SERVER STATE：'+(r.can_view_server_state?'✅ 有':'❌ 无')+'<br>'):'');
+    }catch(e){
+      box.className='ds-test on fail'; box.textContent='❌ 连接失败：'+hubErrText(e);
+    }
+  }
+
+  async function probeDs(id, btn){
+    if(btn){ btn.disabled=true; btn.textContent='采集中…'; }
+    try{
+      const r=await call('slowsql/datasource/probe',{body:{id:id}},60000);
+      const s=r.summary||{};
+      toast('采集完成：新增 '+(s.inserted||0)+' 条，基线 '+(s.baseline||0)+'，实时 '+(s.live||0));
+      await loadDs(); load();
+    }catch(e){ toast('采集失败：'+(e.message||e)); await loadDs(); }
+    finally{ if(btn){ btn.disabled=false; btn.textContent='立即采集'; } }
+  }
+
+  async function toggleDs(id, enabled){
+    try{ await call('slowsql/datasource/toggle',{body:{id:id,enabled:enabled?1:0}},15000); await loadDs(); }
+    catch(e){ toast('操作失败：'+(e.message||e)); await loadDs(); }
+  }
+  async function deleteDs(id,name){
+    if(!window.confirm('确定删除数据源「'+name+'」？\n已采集的慢 SQL 记录会保留，仅删除数据源配置与差分基线。')) return;
+    try{ await call('slowsql/datasource/delete',{body:{id:id}},15000); toast('已删除'); await loadDs(); }
+    catch(e){ toast('删除失败：'+(e.message||e)); }
+  }
+
+  $('#dsAdd').onclick=()=>openDsForm(null);
+  $('#dsRefresh').onclick=()=>loadDs();
+  $('#dsClose').onclick=closeDsForm;
+  $('#dsModal').onclick=e=>{ if(e.target.id==='dsModal') closeDsForm(); };
+  $('#dsSaveBtn').onclick=saveDs;
+  $('#dsTestBtn').onclick=testDsFromForm;
+  $('#fType').onchange=()=>{ $('#fPort').value = $('#fType').value==='mssql'?1433:3306; };
+  $('#dsList').addEventListener('click',e=>{
+    const btn=e.target.closest('[data-act]'); if(!btn) return;
+    const id=parseInt(btn.dataset.id,10); const act=btn.dataset.act;
+    const d=DS_LIST.find(x=>x.id===id);
+    if(act==='test'){
+      const old=btn.textContent; btn.disabled=true; btn.textContent='测试中…';
+      call('slowsql/datasource/test',{body:{id:id}},30000).then(r=>{
+        toast(r.message||'连接成功');
+      }).catch(err=>toast('测试失败：'+hubErrText(err))).finally(()=>{btn.disabled=false;btn.textContent=old;});
+    } else if(act==='probe'){ probeDs(id,btn); }
+    else if(act==='edit'){ openDsForm(d); }
+    else if(act==='del'){ deleteDs(id,d?d.name:id); }
+    else if(act==='toggle'){ toggleDs(id,btn.checked); }
+  });
+
+  // ================= 连接池 =================
+  // 慢 SQL 与连接打满同源：一条 9s 的大图查询占住连接，池扩到上限就顶死 max_connections。
+  // 这里把每轮巡检采到的水位画出来，并按「池太小 / 连接不回收 / 慢查询占位」给出判读提示。
+  function fillPoolDs(){
+    const sel=$('#poolDs'); if(!sel) return;
+    const list=DS_LIST.filter(d=>d.enabled);
+    sel.innerHTML=list.length
+      ? list.map(d=>'<option value="'+d.id+'">'+esc(d.name)+' · '+esc(d.host)+'</option>').join('')
+      : '<option value="">（无启用数据源）</option>';
+    if(!list.length){ POOL_DS=null; return; }
+    if(!POOL_DS || !list.some(d=>d.id===POOL_DS)) POOL_DS=list[0].id;
+    sel.value=String(POOL_DS);
+  }
+
+  async function loadPool(silent){
+    const sel=$('#poolDs');
+    if(sel && sel.value) POOL_DS=parseInt(sel.value,10);
+    if(!POOL_DS){
+      $('#poolErr').innerHTML='<div class="err">还没有启用的数据源，请先到「数据源巡检」新增一个。</div>';
+      return;
+    }
+    try{
+      const r=await call('slowsql/pool',{ds:POOL_DS,range:POOL_RANGE},30000);
+      $('#poolErr').innerHTML='';
+      renderPool(r);
+    }catch(e){
+      if(!silent) $('#poolErr').innerHTML='<div class="err">读取连接池失败：'+esc(e.message||e)+'</div>';
+    }
+  }
+
+  function renderPool(r){
+    LAST_POOL=r;
+    const l=r&&r.latest;
+    const cov=r.coverage||null;
+    $('#poolMeta').textContent=(r.datasource?r.datasource.name+' · ':'')+'采样 '+((r.samples)||0)+' 次'+
+      (r.bucket_sec?(' · 每桶 '+r.bucket_sec+'s'):'')+
+      (cov&&cov.history_from_ns?(' · 历史自 '+tHist(cov.history_from_ns)+' 起 '+cov.history_samples+' 条（保留 30 天）'):'');
+    const chart=$('#poolChart');
+    if(!l){
+      $('#poolBig').innerHTML='—';
+      $('#poolMeter').className='meter'; $('#poolMeter').firstElementChild.style.width='0';
+      $('#poolSub').textContent='暂无采样。巡检每轮会顺带采一次连接水位，等下一轮或点「立即采集」。';
+      $('#poolAt').textContent='';
+      $('#poolAlerts').innerHTML='<div class="al ok">暂无采样数据</div>';
+      $('#poolAlertTag').textContent='';
+      $('#poolCards').innerHTML='';
+      $('#poolHosts').innerHTML='<tr><td colspan="6" style="color:var(--muted)">暂无数据</td></tr>';
+      $('#poolDims').innerHTML='<div class="empty">暂无数据</div>';
+      if(chart) chart.innerHTML='<text x="350" y="85" text-anchor="middle" fill="var(--muted)" font-size="12">该时间范围无采样</text>';
+      return;
+    }
+    // 覆盖说明：历史不足请求窗口时在图上标题里讲清楚，避免误判“没有存历史”
+    if(cov&&cov.span_sec){
+      const wantMs=(POOL_SPAN[POOL_RANGE]||43200)*1000;
+      const covMs=cov.span_sec*1000;
+      $('#poolChartTag').textContent='柱=连接数 · 虚线=上限 · 左新右旧'+
+        (covMs<wantMs*0.95?('（实际仅覆盖 '+fmtDur(cov.span_sec)+' 历史，自 '+tHist(cov.history_from_ns)+' 起积累）'):'');
+    }
+    const pct=l.pct, cls=pct>=95?'crit':(pct>=80?'warn':'');
+    $('#poolBig').innerHTML=l.connected+' <small>/ '+l.max_connections+'</small>'+
+      '<small style="color:var(--'+(cls||'ok')+')">'+pct+'%</small>';
+    $('#poolMeter').className='meter '+cls;
+    $('#poolMeter').firstElementChild.style.width=Math.min(100,pct)+'%';
+    $('#poolAt').textContent=fmtTime(l.ts_ns);
+    $('#poolSub').innerHTML=
+      '活跃 <b>'+l.active+'</b> · Sleep <b>'+l.sleep+'</b> · 运行中 '+l.running+'<br>'+
+      '历史峰值 <b>'+r.peak.connected+'</b>（'+r.peak.pct+'%）· Max_used_connections '+l.max_used+'<br>'+
+      '累计连接 '+Number(l.connections_total).toLocaleString()+' · 新建线程 '+l.threads_created+
+      ' · 最长空闲 '+l.max_idle_s+'s<br>'+
+      'Aborted_connects '+l.aborted_connects+' · Aborted_clients '+l.aborted_clients+
+      (cov&&cov.history_from_ns?('<br>样本历史：'+tHist(cov.history_from_ns)+' 起共 '+cov.history_samples+
+        ' 条（每轮巡检 1 条，保留 30 天，落在 hub 的 SQLite 里，重启不丢）'):'');
+
+    const al=(r.alerts||[]);
+    $('#poolAlertTag').textContent=al.length?(al.length+' 条'):'正常';
+    $('#poolAlerts').innerHTML=al.length
+      ? al.map(a=>'<div class="al '+(a.level==='crit'?'crit':'')+'"><b>'+
+          (a.level==='crit'?'严重':'警告')+'</b><span>'+esc(a.text)+'</span></div>').join('')
+      : '<div class="al ok">水位正常，未发现连接堆积或拒绝。</div>';
+
+    const clr=pct>=95?'var(--err)':(pct>=80?'var(--warn)':'var(--ok)');
+    const items=[
+      ['当前连接',l.connected,'/'+l.max_connections,clr],
+      ['连接水位',pct,'%',clr],
+      ['活跃 / Sleep',l.active,l.sleep,'var(--c2)'],
+      ['历史峰值',r.peak.connected,'/'+l.max_connections,'var(--warn)'],
+      ['累计连接',Number(l.connections_total).toLocaleString(),'次','var(--c1)'],
+      ['客户端数',(r.hosts||[]).length,'个','var(--c1)']
+    ];
+    $('#poolCards').innerHTML=items.map(([k,v,u,c])=>'<div class="card" style="--tint:'+c+'">'+
+      '<div class="k">'+k+'</div><div class="v">'+v+'<small>'+u+'</small></div></div>').join('');
+
+    renderPoolChart(r.series||[], l.max_connections, cov);
+
+    const hosts=(r.hosts||[]);
+    $('#poolHosts').innerHTML=hosts.length?hosts.map(h=>{
+      const hot=Number(h.count)>=8;
+      return '<tr><td class="fp" style="max-width:150px">'+esc(h.ip||'(本地)')+'</td>'+
+        '<td style="color:'+(hot?'var(--warn)':'inherit')+';font-weight:'+(hot?'700':'400')+'">'+h.count+'</td>'+
+        '<td>'+h.sleep+'</td><td>'+h.active+'</td>'+
+        '<td>'+h.max_idle_s+'s</td>'+
+        '<td>'+(h.statements==null?'—':Number(h.statements).toLocaleString())+
+          (h.latency_s!=null?'<div class="sub">累计 '+h.latency_s+'s</div>':'')+'</td></tr>';
+    }).join(''):'<tr><td colspan="6" style="color:var(--muted)">无客户端连接</td></tr>';
+
+    const dims=[['账号','users',r.users||[]],['库','dbs',r.dbs||[]]];
+    $('#poolDims').innerHTML=dims.map(([label,key,rows])=>{
+      const max=Math.max.apply(null,rows.map(x=>x.count).concat([1]));
+      const name = key==='users' ? (x=>x.user||'(匿名)') : (x=>x.db||'');
+      return '<div style="margin-bottom:14px"><div class="k" style="margin-bottom:8px">'+label+'</div>'+
+        (rows.length?rows.map(x=>'<div class="dimrow"><div class="dimhead">'+
+          '<span class="dimname" title="'+esc(name(x))+'">'+esc(name(x))+'</span><span>'+x.count+'</span></div>'+
+          '<div class="dimtrack"><div class="dimfill" style="width:'+x.count/max*100+'%"></div></div></div>').join('')
+          :'<div class="k">无</div>')+'</div>';
+    }).join('');
+  }
+
+  const POOL_SPAN={'1h':3600,'12h':43200,'24h':86400,'7d':604800,'30d':2592000};
+  function renderPoolChart(series,maxConn,cov){
+    const svg=$('#poolChart');
+    if(!svg) return;
+    const W=Math.max(320,Math.round(svg.clientWidth||700)), H=170,PL=42,PB=22,PT=10,PR=8;
+    svg.setAttribute('viewBox','0 0 '+W+' '+H);
+    if(!series.length){svg.innerHTML='<text x="'+(W/2)+'" y="85" text-anchor="middle" fill="var(--muted)" font-size="12">该时间范围无采样</text>';return}
+    // 纵轴按实际连接数定标，否则上限 500 会把几十条连接压成一条线；
+    // 上限线只在视野内才画，超出时在顶部标注“上限 500（未触及）”。
+    const maxData=Math.max.apply(null,series.map(b=>b.conn).concat([1]));
+    const maxC=Math.max(Math.ceil(maxData*1.25),2);
+    const iw=W-PL-PR, ih=H-PT-PB;
+    // 横轴按「实际有数据的窗口」定标并倒序：最新的采样贴左侧，越往右越早。
+    // 选了 30 天但只积累了 5 小时时，窗口自动收窄到 5 小时（否则整段历史被压成一根柱，
+    // 看起来像“每次打开都从当前重新开始画”）。
+    const spanMs=(cov&&cov.span_sec)?Math.max(60,cov.span_sec)*1000:(POOL_SPAN[POOL_RANGE]||43200)*1000;
+    const endMs=(cov&&cov.to_ns)?cov.to_ns/1e6:Date.now();
+    const startMs=endMs-spanMs;
+    const bucketMs=(cov&&cov.bucket_sec)?cov.bucket_sec*1000:(series.length>1?(series[1].ts_ns-series[0].ts_ns)/1e6:60000);
+    const X=tMs=>PL+(1-Math.min(1,Math.max(0,(tMs-startMs)/spanMs)))*iw;
+    const bandPx=iw*bucketMs/spanMs;
+    const bw=Math.max(3,Math.min(bandPx*.7,16));
+    let grid='';
+    for(let i=0;i<=4;i++){const y=PT+ih*i/4;
+      grid+='<line x1="'+PL+'" y1="'+y+'" x2="'+(W-PR)+'" y2="'+y+'" stroke="var(--soft)"/>'+
+        '<text x="'+(PL-5)+'" y="'+(y+4)+'" text-anchor="end" fill="var(--muted)" font-size="9">'+Math.round(maxC*(4-i)/4)+'</text>'}
+    let bars='';
+    let firstCx=null, lastCx=null;
+    series.forEach(b=>{
+      const h=b.conn/maxC*ih;
+      const cx=Math.min(W-PR-bw/2,Math.max(PL+bw/2,X(b.ts_ns/1e6+bucketMs/2)));
+      if(firstCx===null) firstCx=cx;
+      lastCx=cx;
+      const col=b.pct>=95?'#ef4444':(b.pct>=80?'#fbbf24':'url(#bgp)');
+      bars+='<rect x="'+(cx-bw/2)+'" y="'+(PT+ih-h)+'" width="'+bw+'" height="'+Math.max(1,h)+'" rx="3" fill="'+col+'">'+
+        '<title>'+esc(tBucket(b.ts_ns))+' · 连接 '+b.conn+'/'+b.max_conn+'（'+b.pct+'%）</title></rect>';
+    });
+    // 采样区间底色：数据只覆盖窗口一小段时，让「只有这一截有数据」看起来是有意为之
+    if(firstCx!==null&&(lastCx-firstCx)<(W-PL-PR)*0.9){
+      bars='<rect x="'+Math.max(PL,firstCx-bw)+'" y="'+PT+'" width="'+Math.min(W-PR-Math.max(PL,firstCx-bw),(lastCx-firstCx)+bw*2)+
+        '" height="'+ih+'" fill="var(--soft)" opacity=".45" rx="4"/>'+bars;
+    }
+    let cap='';
+    if(maxConn<=maxC){
+      const capY=PT+ih-(maxConn/maxC)*ih;
+      cap='<line x1="'+PL+'" y1="'+capY+'" x2="'+(W-PR)+'" y2="'+capY+'" stroke="var(--err)" stroke-width="1.5" stroke-dasharray="5 4" opacity=".8"/>'+
+        '<text x="'+(W-PR-2)+'" y="'+(capY-4)+'" text-anchor="end" fill="var(--err)" font-size="9">max_connections '+maxConn+'</text>';
+    }else{
+      cap='<text x="'+(W-PR-2)+'" y="'+(PT+9)+'" text-anchor="end" fill="var(--err)" font-size="9">max_connections '+maxConn+'（当前未触及）</text>';
+    }
+    // 时间轴刻度按像素间距排（≥78px 一个）；贴左边缘的刻度改左对齐，避免被裁掉
+    let labels='', lastPx=-1e9;
+    series.forEach(b=>{
+      const cx=Math.min(W-PR-bw/2,Math.max(PL+bw/2,X(b.ts_ns/1e6+bucketMs/2)));
+      if(cx-lastPx<78) return;
+      lastPx=cx;
+      const atEdge=(cx-PL)<34;
+      labels+='<text x="'+(atEdge?PL:cx)+'" y="'+(H-5)+'" text-anchor="'+(atEdge?'start':'middle')+
+        '" fill="var(--muted)" font-size="9">'+esc(tBucket(b.ts_ns))+'</text>';
+    });
+    svg.innerHTML='<defs><linearGradient id="bgp" x1="0" y1="0" x2="0" y2="1">'+
+      '<stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#7c5cff"/></linearGradient></defs>'+
+      grid+cap+bars+labels;
+  }
+  function tBucket(ns){
+    const d=new Date(ns/1e6);
+    return (POOL_RANGE==='1h'||POOL_RANGE==='12h'||POOL_RANGE==='24h')
+      ? d.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
+      : d.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour12:false});
+  }
+  // 池历史起点（精确到分钟）：用来告诉用户“历史从何时开始积累、保留多久”
+  function tHist(ns){
+    if(!ns) return '—';
+    return new Date(ns/1e6).toLocaleString('zh-CN',
+      {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+  }
+  function fmtDur(sec){
+    const s=Number(sec)||0;
+    if(s<3600) return Math.max(1,Math.round(s/60))+' 分钟';
+    if(s<86400) return (s/3600).toFixed(1).replace(/\.0$/,'')+' 小时';
+    return (s/86400).toFixed(1).replace(/\.0$/,'')+' 天';
+  }
+
+  // 容器宽度变化（宽屏/窄屏、拖动分栏）时按新像素宽重建 viewBox，不重新请求
+  let redrawTimer=null;
+  window.addEventListener('resize',()=>{
+    clearTimeout(redrawTimer);
+    redrawTimer=setTimeout(()=>{
+      if(poolView&&LAST_POOL&&LAST_POOL.series) renderPoolChart(LAST_POOL.series,LAST_POOL.latest?LAST_POOL.latest.max_connections:0,LAST_POOL.coverage);
+      else if(!dsView&&LAST_SERIES) renderChart(LAST_SERIES);
+    },180);
+  });
+
+  $('#poolDs').onchange=()=>{ POOL_DS=parseInt($('#poolDs').value,10)||null; loadPool(); };
+  $('#poolRefresh').onclick=()=>loadPool();
+  $('#poolRanges').addEventListener('click',e=>{
+    const b=e.target.closest('button[data-r]'); if(!b) return;
+    document.querySelectorAll('#poolRanges button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); POOL_RANGE=b.dataset.r; loadPool();
+  });
+
+  $('#viewTabs').addEventListener('click',e=>{
+    const b=e.target.closest('button[data-v]'); if(!b) return;
+    document.querySelectorAll('#viewTabs button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    const v=b.dataset.v;
+    dsView=(v==='ds'); poolView=(v==='pool');
+    $('#viewDash').classList.toggle('on',v==='dash');
+    $('#viewDs').classList.toggle('on',dsView);
+    $('#viewPool').classList.toggle('on',poolView);
+    if(dsView) loadDs(); else if(poolView){ fillPoolDs(); loadDs(true).then(()=>{fillPoolDs();loadPool();}); } else load();
+  });
+
+  async function boot(){
+    await bridge.ready;
+    captureCtx(bridge.context);
+    // 工作台重开/多标签后 sidecar 内存 session 会丢失；请宿主重推连接，
+    // 让 backend 重新拿到 hub 地址（否则会回退到默认的 127.0.0.1）。
+    if(connectionId && bridge.request){
+      try{ await bridge.request('host.reopenConnection',{connectionId}); }catch(_){}
+    }
+    bridge.onContext&&bridge.onContext(ctx=>{
+      const before=connectionId, beforeCfg=JSON.stringify(connConfig);
+      captureCtx(ctx);
+      if(before!==connectionId||beforeCfg!==JSON.stringify(connConfig)){PAGE=0;load()}
+    });
+    load();
+    loadDs(true);
+    setInterval(()=>{
+      if(document.hidden) return;
+      if(dsView) loadDs(true);
+      else if(poolView) loadPool(true);
+      else load();
+    },30000);
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
