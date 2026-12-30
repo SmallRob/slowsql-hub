@@ -1,0 +1,24 @@
+# 运行期数据与本地配置
+.env
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# 本地打包与临时产物
+_hub_deploy.zip
+_deploy_compose.yml
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

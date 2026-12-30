@@ -1,0 +1,31 @@
+# 独立 compose 项目：slowsql-hub
+# 与其它服务栈完全解耦；restart=unless-stopped 常驻。
+# 采集端把 OTEL_ENDPOINT 指向 http://<本宿主>:8080 即可。
+services:
+  slowsql-hub:
+    image: ${SLOWSQL_HUB_IMAGE:-slowsql-hub:latest}
+    container_name: slowsql-hub
+    restart: unless-stopped
+    ports:
+      - "${SLOWSQL_HUB_PORT:-8080}:8080"
+    environment:
+      HTTP_HOST: 0.0.0.0
+      HTTP_PORT: 8080
+      DB_PATH: /data/slowsql.db
+      RETENTION_DAYS: ${SLOWSQL_HUB_RETENTION_DAYS:-30}
+      INGEST_TOKEN: ${SLOWSQL_HUB_TOKEN:-}
+      MAX_SQL_BYTES: ${SLOWSQL_HUB_MAX_SQL_BYTES:-8000}
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"

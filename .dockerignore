@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+data
+*.db
+*.db-wal
+*.db-shm
+__pycache__
+*.pyc
+*.zip
+_hub_deploy.zip
+_deploy_compose.yml
+.idea
+.vscode

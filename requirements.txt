@@ -1,0 +1,6 @@
+# db_probe 主动巡检所需驱动（懒加载，缺失不影响 hub 主服务）
+# MySQL 8.x caching_sha2_password 非 SSL 连接需要 cryptography 做 RSA 交换
+pymysql>=1.1.0
+cryptography>=42.0.0
+# SQL Server DMV 采集；manylinux wheel 已捆绑 FreeTDS，无需系统依赖
+pymssql>=2.3.0

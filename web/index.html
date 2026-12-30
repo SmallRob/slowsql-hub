@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SlowSQL Hub · 慢 SQL 分析中心</title>
+<style>
+  :root{
+    --bg:#0b1020; --bg2:#121a33; --card:rgba(255,255,255,.055); --card-b:rgba(255,255,255,.10);
+    --txt:#eaf0ff; --muted:#9aa8c7; --p1:#7c5cff; --p2:#22d3ee; --ok:#34d399; --warn:#fbbf24; --err:#fb7185;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--txt);background:
+      radial-gradient(1100px 500px at 8% -10%,rgba(124,92,255,.30),transparent 60%),
+      radial-gradient(900px 500px at 100% 0%,rgba(34,211,238,.20),transparent 55%),
+      linear-gradient(160deg,var(--bg),var(--bg2));min-height:100vh}
+  .wrap{max-width:1380px;margin:0 auto;padding:26px 22px 60px}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:13px}
+  .logo{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--p1),var(--p2));box-shadow:0 8px 26px rgba(124,92,255,.45)}
+  .logo svg{width:24px;height:24px}
+  h1{font-size:20px;margin:0;letter-spacing:.4px}
+  .sub{color:var(--muted);font-size:12px;margin-top:3px}
+  .live{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);
+    background:var(--card);border:1px solid var(--card-b);padding:8px 13px;border-radius:999px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 12px var(--ok)}
+  .dot.off{background:var(--err);box-shadow:0 0 12px var(--err)}
+  .bar{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0 18px;align-items:center}
+  .seg{display:flex;background:var(--card);border:1px solid var(--card-b);border-radius:11px;padding:3px}
+  .seg button{border:0;background:transparent;color:var(--muted);padding:7px 13px;border-radius:8px;
+    font-size:12px;cursor:pointer;transition:.18s}
+  .seg button.on{background:linear-gradient(135deg,var(--p1),#5b46d6);color:#fff;box-shadow:0 4px 14px rgba(124,92,255,.4)}
+  input,select{background:rgba(255,255,255,.06);border:1px solid var(--card-b);color:var(--txt);
+    padding:9px 12px;border-radius:10px;font-size:13px;outline:none}
+  input:focus,select:focus{border-color:var(--p1);box-shadow:0 0 0 3px rgba(124,92,255,.18)}
+  input::placeholder{color:#6c7998}
+  .grow{flex:1;min-width:200px}
+  .btn{border:1px solid var(--card-b);background:linear-gradient(135deg,var(--p1),var(--p2));color:#fff;
+    padding:9px 15px;border-radius:10px;font-size:12px;cursor:pointer;font-weight:600}
+  .btn.ghost{background:var(--card)}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:13px;margin-bottom:18px}
+  .card{background:var(--card);border:1px solid var(--card-b);border-radius:16px;padding:16px 17px;
+    backdrop-filter:blur(8px);position:relative;overflow:hidden}
+  .card::after{content:"";position:absolute;right:-22px;top:-22px;width:90px;height:90px;border-radius:50%;
+    background:radial-gradient(circle,rgba(124,92,255,.28),transparent 70%)}
+  .k{font-size:11px;color:var(--muted);letter-spacing:.3px;display:flex;align-items:center;gap:6px}
+  .v{font-size:27px;font-weight:700;margin-top:9px;line-height:1}
+  .v small{font-size:12px;color:var(--muted);font-weight:500;margin-left:3px}
+  .grid2{display:grid;grid-template-columns:1.5fr 1fr;gap:16px;margin-bottom:18px}
+  @media(max-width:900px){.grid2{grid-template-columns:1fr}}
+  .panel{background:var(--card);border:1px solid var(--card-b);border-radius:16px;padding:17px 18px}
+  .ptitle{font-size:13px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+  .ptitle .tag{font-size:10px;color:var(--muted);font-weight:400;margin-left:auto}
+  .chart{width:100%;height:190px;display:block}
+  .bars{display:flex;flex-direction:column;gap:9px}
+  .brow{display:grid;grid-template-columns:1fr auto;gap:6px;font-size:11px}
+  .bname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cdd7f0}
+  .bval{color:var(--warn);font-weight:600}
+  .btrack{grid-column:1/3;height:7px;border-radius:5px;background:rgba(255,255,255,.07);overflow:hidden}
+  .bfill{height:100%;border-radius:5px;background:linear-gradient(90deg,var(--p1),var(--p2))}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{text-align:left;color:var(--muted);font-weight:500;padding:10px 9px;border-bottom:1px solid var(--card-b);white-space:nowrap}
+  td{padding:11px 9px;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:top}
+  tr:hover td{background:rgba(255,255,255,.035)}
+  .sql{font-family:ui-monospace,Consolas,monospace;color:#cfe3ff;max-width:520px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+  .fp{font-family:ui-monospace,Consolas,monospace;color:#b9a7ff;max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pill{font-size:10px;padding:3px 8px;border-radius:999px;white-space:nowrap}
+  .p-err{background:rgba(251,113,133,.15);color:var(--err)}
+  .p-ok{background:rgba(52,211,153,.15);color:var(--ok)}
+  .p-unset{background:rgba(154,168,199,.15);color:var(--muted)}
+  .dur{font-weight:600}
+  .dur.hot{color:var(--err)} .dur.warm{color:var(--warn)} .dur.cool{color:var(--ok)}
+  .foot{display:flex;align-items:center;justify-content:space-between;margin-top:12px;color:var(--muted);font-size:12px;gap:10px;flex-wrap:wrap}
+  .empty{padding:40px;text-align:center;color:var(--muted)}
+  .drawer{position:fixed;inset:0;background:rgba(4,7,18,.72);display:none;align-items:center;justify-content:center;z-index:20;padding:20px}
+  .drawer.on{display:flex}
+  .modal{width:min(860px,96vw);max-height:86vh;overflow:auto;background:linear-gradient(160deg,#151d38,#101731);
+    border:1px solid var(--card-b);border-radius:18px;padding:22px 24px}
+  .modal h3{margin:0 0 6px;font-size:16px}
+  .modal pre{white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,.3);border:1px solid var(--card-b);
+    border-radius:11px;padding:14px;font-size:12px;line-height:1.6;color:#d7e6ff;max-height:300px;overflow:auto}
+  .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:9px;margin:14px 0}
+  .kv div{background:rgba(255,255,255,.05);border-radius:9px;padding:9px 11px;font-size:11px}
+  .kv b{color:var(--muted);font-weight:500;display:block;margin-bottom:4px}
+  .close{float:right;cursor:pointer;color:var(--muted);font-size:20px;line-height:1}
+  .toast{position:fixed;bottom:22px;right:22px;background:linear-gradient(135deg,var(--p1),var(--p2));
+    padding:12px 18px;border-radius:11px;font-size:12px;opacity:0;transition:.3s;pointer-events:none;z-index:30}
+  .toast.on{opacity:1}
+  .ingest{display:flex;gap:9px;flex-wrap:wrap;margin-top:10px}
+  .ingest textarea{width:100%;min-height:84px;background:rgba(0,0,0,.3);border:1px solid var(--card-b);
+    color:var(--txt);border-radius:10px;padding:11px;font-family:ui-monospace,Consolas,monospace;font-size:11px;resize:vertical}
+  ::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:9px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round">
+        <path d="M4 19V9m5 10V5m5 14v-7m5 7V8"/></svg></div>
+      <div><h1>SlowSQL Hub</h1><div class="sub">独立慢 SQL 上报与查询分析中心 · 常驻服务</div></div>
+    </div>
+    <div class="live"><span class="dot" id="dot"></span><span id="liveText">连接中…</span></div>
+  </div>
+
+  <div class="bar">
+    <div class="seg" id="ranges">
+      <button data-r="1h">1 小时</button><button data-r="24h" class="on">24 小时</button>
+      <button data-r="7d">7 天</button><button data-r="30d">30 天</button><button data-r="all">全部</button>
+    </div>
+    <input id="search" class="grow" placeholder="搜索 SQL / 指纹 / TraceID…">
+    <select id="status"><option value="">全部状态</option><option value="error">错误</option>
+      <option value="unset">未判定</option><option value="ok">正常</option></select>
+    <select id="order"><option value="duration_ms">按耗时</option><option value="ts_ns">按时间</option>
+      <option value="rows_examined">按扫描行</option></select>
+    <button class="btn" id="refresh">刷新</button>
+    <button class="btn ghost" id="openIngest">上报数据</button>
+  </div>
+
+  <div class="cards" id="cards"></div>
+
+  <div class="grid2">
+    <div class="panel">
+      <div class="ptitle">耗时趋势 <span class="tag" id="tsTag">每桶平均 / P95</span></div>
+      <svg class="chart" id="chart" viewBox="0 0 700 190" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="panel">
+      <div class="ptitle">指纹热点 Top 8 <span class="tag">按平均耗时</span></div>
+      <div class="bars" id="topBars"></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:18px">
+    <div class="ptitle">维度分布 <span class="tag">用户 / 客户端 / 服务 / 库</span></div>
+    <div class="grid2" style="grid-template-columns:repeat(4,1fr);margin:0;gap:12px" id="dims"></div>
+  </div>
+
+  <div class="panel">
+    <div class="ptitle">慢查询列表 <span class="tag" id="listTag"></span></div>
+    <div style="overflow:auto">
+      <table><thead><tr>
+        <th>时间</th><th>语句摘要</th><th>指纹</th><th>耗时</th><th>扫描行</th>
+        <th>用户</th><th>客户端</th><th>状态</th>
+      </tr></thead><tbody id="tbody"></tbody></table>
+    </div>
+    <div class="foot">
+      <button class="btn ghost" id="prev">上一页</button>
+      <span id="pageInfo">—</span>
+      <button class="btn ghost" id="next">下一页</button>
+      <a id="csv" class="btn ghost" href="/api/export.csv?range=24h" style="text-decoration:none">导出 CSV</a>
+    </div>
+  </div>
+</div>
+
+<div class="drawer" id="drawer"><div class="modal">
+  <span class="close" id="closeDrawer">×</span>
+  <h3>SQL 详情</h3><div class="sub" id="dSub"></div>
+  <div class="kv" id="dKv"></div>
+  <pre id="dSql"></pre>
+</div></div>
+
+<div class="drawer" id="ingestDrawer"><div class="modal">
+  <span class="close" id="closeIngest">×</span>
+  <h3>上报慢 SQL</h3>
+  <div class="sub">简易 JSON：单条或数组。OTLP 采集器请直接把 OTEL_ENDPOINT 指向本服务 /v1/traces</div>
+  <div class="ingest">
+    <textarea id="ingestBody">{"service":"demo-mysql","db_user":"app","statement":"SELECT * FROM orders WHERE user_id = 12345","duration_ms":1520,"rows_examined":88000,"peer":"192.0.2.8"}</textarea>
+    <button class="btn" id="doIngest">发送上报</button>
+  </div>
+  <pre id="ingestResult" style="margin-top:12px;min-height:40px">结果将显示在这里</pre>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let RANGE='24h', PAGE=0, SIZE=25, TOTAL=0, CURves=[];
+
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2200)}
+function fmtMs(ms){return ms>=1000?(ms/1000).toFixed(2)+' s':ms.toFixed(1)+' ms'}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function durCls(ms){return ms>=1000?'hot':ms>=300?'warm':'cool'}
+function filters(){
+  const p=new URLSearchParams({range:RANGE,limit:SIZE,offset:PAGE*SIZE});
+  const s=$('#search').value.trim(), st=$('#status').value, o=$('#order').value;
+  if(s)p.set('search',s); if(st)p.set('status',st); if(o)p.set('order',o);
+  return p;
+}
+async function api(u,opt){const r=await fetch(u,opt);if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,120));return r.json()}
+
+function renderCards(s){
+  const items=[
+    ['慢查询总数',s.total,'条','#7c5cff'],['平均耗时',fmtMs(s.avg_ms),'','#22d3ee'],
+    ['P95 耗时',fmtMs(s.p95_ms),'','#fbbf24'],['最大耗时',fmtMs(s.max_ms),'','#fb7185'],
+    ['错误语句',s.errors,'条','#fb7185'],['不同指纹',s.fingerprints,'个','#34d399'],
+    ['累计扫描行',s.rows_examined.toLocaleString(),'行','#818cf8'],['P99 耗时',fmtMs(s.p99_ms),'','#a78bfa']
+  ];
+  $('#cards').innerHTML=items.map(([k,v,u,c])=>`<div class="card"><div class="k">${k}</div>
+    <div class="v" style="color:${c}">${v}<small>${u}</small></div></div>`).join('');
+}
+
+function renderChart(series){
+  const svg=$('#chart'), W=700,H=190,PL=44,PB=24,PT=12,PR=10;
+  if(!series.length){svg.innerHTML='<text x="350" y="95" fill="#9aa8c7" font-size="13" text-anchor="middle">该时间范围无数据</text>';return}
+  const maxC=Math.max(...series.map(b=>b.count),1), maxP=Math.max(...series.map(b=>b.p95_ms),1);
+  const n=series.length, iw=W-PL-PR, ih=H-PT-PB;
+  const x=i=>PL+(i+.5)*iw/n;
+  let grid='';
+  for(let i=0;i<=4;i++){const y=PT+ih*i/4;grid+=`<line x1="${PL}" y1="${y}" x2="${W-PR}" y2="${y}" stroke="rgba(255,255,255,.07)"/>
+    <text x="${PL-6}" y="${y+4}" fill="#7f8cad" font-size="9" text-anchor="end">${Math.round(maxC*(4-i)/4)}</text>`}
+  let bars='',line='';
+  series.forEach((b,i)=>{
+    const h=(b.count/maxC)*ih, bw=Math.max(2,iw/n*0.62);
+    bars+=`<rect x="${x(i)-bw/2}" y="${PT+ih-h}" width="${bw}" height="${h}" rx="3" fill="url(#bg)"><title>${b.label} · ${b.count} 条</title></rect>`;
+    const py=PT+ih-(b.p95_ms/maxP)*ih;
+    line+=(i?' L':'M')+x(i)+' '+py;
+  });
+  const step=Math.max(1,Math.ceil(n/8));
+  let labels='';series.forEach((b,i)=>{if(i%step===0)labels+=`<text x="${x(i)}" y="${H-6}" fill="#7f8cad" font-size="9" text-anchor="middle">${b.label}</text>`});
+  svg.innerHTML=`<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#7c5cff"/></linearGradient></defs>
+    ${grid}${bars}<path d="${line}" fill="none" stroke="#fbbf24" stroke-width="2" opacity=".9"/>`+labels;
+}
+
+function renderTop(top){
+  const max=Math.max(...top.map(t=>t.avg_ms),1);
+  $('#topBars').innerHTML=top.length?top.map(t=>`<div class="brow">
+    <span class="bname" title="${esc(t.fingerprint)}">${esc(t.name)}</span>
+    <span class="bval">${fmtMs(t.avg_ms)} ×${t.count}</span>
+    <div class="btrack"><div class="bfill" style="width:${Math.max(3,t.avg_ms/max*100)}%"></div></div></div>`).join('')
+    :'<div class="empty">暂无数据</div>';
+}
+
+function renderDims(d){
+  const groups=[['用户','users'],['客户端','peers'],['服务','services'],['数据库','databases']];
+  $('#dims').innerHTML=groups.map(([label,key])=>{
+    const rows=d[key]||[];const max=Math.max(...rows.map(r=>r.count),1);
+    return `<div><div class="k" style="margin-bottom:9px">${label}</div>`+
+      (rows.length?rows.map(r=>`<div style="margin-bottom:7px"><div style="display:flex;justify-content:space-between;font-size:10px">
+        <span style="color:#cdd7f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:75%">${esc(r.value)}</span>
+        <span style="color:var(--muted)">${r.count}</span></div>
+        <div style="height:4px;background:rgba(255,255,255,.07);border-radius:3px;margin-top:3px">
+        <div style="height:100%;width:${r.count/max*100}%;background:linear-gradient(90deg,#7c5cff,#22d3ee);border-radius:3px"></div></div></div>`).join('')
+        :'<div style="color:var(--muted);font-size:11px">无</div>')+'</div>';
+  }).join('');
+}
+
+function renderList(data){
+  TOTAL=data.total;$('#listTag').textContent=`共 ${data.total} 条`;
+  const cls=durCls;
+  $('#tbody').innerHTML=data.queries.length?data.queries.map(q=>`<tr>
+    <td style="white-space:nowrap;color:var(--muted)">${new Date(q.ts_ns/1e6).toLocaleString('zh-CN',{hour12:false})}</td>
+    <td><div class="sql" title="${esc(q.statement)}" onclick='detail(${q.id})'>${esc(q.name||q.statement)}</div></td>
+    <td><div class="fp" title="${esc(q.fingerprint)}">${esc(q.fingerprint)}</div></td>
+    <td class="dur ${cls(q.duration_ms)}">${fmtMs(q.duration_ms)}</td>
+    <td>${(q.rows_examined||0).toLocaleString()}</td>
+    <td>${esc(q.db_user||'—')}</td><td>${esc(q.peer||'—')}</td>
+    <td><span class="pill p-${q.status_code}">${q.status_code}</span></td></tr>`).join('')
+    :'<tr><td colspan="8" class="empty">该条件下没有慢查询记录</td></tr>';
+  const pages=Math.max(1,Math.ceil(TOTAL/SIZE));
+  $('#pageInfo').textContent=`第 ${PAGE+1} / ${pages} 页`;
+  $('#prev').disabled=PAGE<=0;$('#next').disabled=PAGE+1>=pages;
+  const p=filters();p.delete('offset');p.delete('limit');
+  $('#csv').href='/api/export.csv?'+p.toString();
+}
+
+async function detail(id){
+  try{const q=await api('/api/query/'+id);CURves=q;
+    $('#dSub').textContent=new Date(q.ts_ns/1e6).toLocaleString('zh-CN',{hour12:false})+' · '+q.service;
+    const kv=[['耗时',fmtMs(q.duration_ms)],['扫描行',(q.rows_examined||0).toLocaleString()],
+      ['发送行',q.rows_sent],['锁等待',(q.lock_time_s||0)+' s'],['用户',q.db_user||'—'],
+      ['客户端',q.peer||'—'],['数据库',q.db_name||'—'],['状态',q.status_code],
+      ['TraceID',q.trace_id||'—'],['来源',q.source]];
+    $('#dKv').innerHTML=kv.map(([k,v])=>`<div><b>${k}</b>${esc(v)}</div>`).join('');
+    $('#dSql').textContent=q.statement;$('#drawer').classList.add('on');
+  }catch(e){toast('加载失败: '+e.message)}
+}
+
+async function load(){
+  try{
+    const p=filters();
+    const [stats,top,dims,list]=await Promise.all([
+      api('/api/stats?'+p.toString()),
+      api('/api/top?'+p.toString()),
+      api('/api/dimensions?'+p.toString()),
+      api('/api/queries?'+p.toString())]);
+    renderCards(stats);renderChart(stats.series);renderTop(top.top);renderDims(dims);renderList(list);
+    $('#dot').classList.remove('off');$('#liveText').textContent='服务在线 · '+stats.total+' 条 / '+stats.range;
+  }catch(e){$('#dot').classList.add('off');$('#liveText').textContent='服务不可达';toast(e.message)}
+}
+
+$('#ranges').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  document.querySelectorAll('#ranges button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  RANGE=b.dataset.r;PAGE=0;load()});
+$('#refresh').onclick=()=>load();
+$('#search').addEventListener('keydown',e=>{if(e.key==='Enter'){PAGE=0;load()}});
+$('#status').onchange=()=>{PAGE=0;load()};$('#order').onchange=()=>{PAGE=0;load()};
+$('#prev').onclick=()=>{if(PAGE>0){PAGE--;load()}};
+$('#next').onclick=()=>{if(PAGE+1<Math.ceil(TOTAL/SIZE)){PAGE++;load()}};
+$('#closeDrawer').onclick=()=>$('#drawer').classList.remove('on');
+$('#drawer').onclick=e=>{if(e.target.id==='drawer')$('#drawer').classList.remove('on')};
+$('#openIngest').onclick=()=>$('#ingestDrawer').classList.add('on');
+$('#closeIngest').onclick=()=>$('#ingestDrawer').classList.remove('on');
+$('#ingestDrawer').onclick=e=>{if(e.target.id==='ingestDrawer')$('#ingestDrawer').classList.remove('on')};
+$('#doIngest').onclick=async()=>{try{
+  const r=await api('/api/ingest',{method:'POST',headers:{'Content-Type':'application/json'},body:$('#ingestBody').value});
+  $('#ingestResult').textContent=JSON.stringify(r,null,2);toast('已上报 '+r.accepted+' 条');load();
+}catch(e){$('#ingestResult').textContent='错误: '+e.message}};
+
+load();setInterval(()=>{if(!document.hidden)load()},30000);
+</script>
+</body>
+</html>
